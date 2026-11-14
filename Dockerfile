@@ -12,6 +12,9 @@ WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
 # Uploads live on a volume mounted here (UPLOAD_DIR=/data/uploads/ on Railway).
 RUN mkdir -p /data/uploads
+# Fonts for the staff-app icons (initials drawn by the server, owner 2026-11-14).
+RUN apt-get update && apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
 # Railway bills the memory the JVM holds, and its containers allow far more
 # than this app needs - with a percentage the heap grew to ~1.5 GB for one
 # branch. A fixed ceiling, and G1 hands unused heap back to the system every

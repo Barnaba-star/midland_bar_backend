@@ -89,4 +89,8 @@ public interface BarStaffRepository extends JpaRepository<BarStaff, String> {
     /** Every code ever given in the branch, removed staff included (see countCodeHolders). */
     @Query(value = "SELECT staff_code FROM bar_staffs WHERE branch_uid = :branchUID AND staff_code IS NOT NULL", nativeQuery = true)
     List<String> findAllStaffCodes(@Param("branchUID") String branchUID);
+
+    /** The staff member whose own-app QR this is (owner, 2026-11-14). */
+    @Query("SELECT s FROM BarStaff s WHERE s.appToken = :token AND s.isActive = true")
+    java.util.Optional<BarStaff> findByAppToken(@Param("token") String token);
 }

@@ -141,6 +141,14 @@ public interface StaffCommissionsRepository extends JpaRepository<StaffCommissio
             @Param("lastName") String lastName
     );
 
+
+    /** One staff member's days in a range, newest first - their own app (owner, 2026-11-14). */
+    @Query("""
+    SELECT s FROM StaffCommissions s
+    WHERE s.barStaff.uid = :staffUid AND s.branchUid = :branchUid AND s.isActive = true
+      AND s.createdAt >= :from AND s.createdAt <= :to
+    ORDER BY s.createdAt DESC
+""")
+    List<StaffCommissions> findStaffDays(@Param("staffUid") String staffUid, @Param("branchUid") String branchUid,
+                                         @Param("from") LocalDate from, @Param("to") LocalDate to);
 }
-
-

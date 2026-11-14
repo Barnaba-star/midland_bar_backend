@@ -134,4 +134,13 @@ public class BarStaff extends TenantEntity {
     @JoinColumn(name = "store_open")
     @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
     private StoreOpen storeOpen;
+
+    /**
+     * Their own app (owner, 2026-11-14): the secret in the QR code that opens
+     * their page - commission, bills - with no sign-in, and that the phone
+     * keeps as an app under their name. A new one makes the old QR stop working.
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "app_token", length = 48)
+    private String appToken;
 }
