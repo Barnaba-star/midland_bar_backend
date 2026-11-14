@@ -220,6 +220,8 @@ public class StaffSellService {
     /** The staff member is ready to hand over: their unpaid bills are marked for the cashier. */
     public Response<Integer> sendHandover(String code) {
         com.midland.bar.Config.Security.StaffSession.requireOwnCode(code);
+        // No handover while the shift is closed (owner, 2026-11-14): it lands on the next one.
+        workShiftService.requireOpen();
         Optional<BarStaff> staff = byCode(code);
         if (staff.isEmpty())
             return new Response<>("No staff member has that code");
