@@ -38,8 +38,10 @@ public class CatalogController {
     private final CatalogItemRepository catalogRepository;
     private final BarServiceRepository barServiceRepository;
     private final BarService barService;
+    private final com.midland.bar.Bar.Cut.CutService cutService;
 
-    private static final Set<String> CATEGORIES = Set.of("DRINK", "JUICE");
+    static final String KIPIMO = "KIPIMO";
+    private static final Set<String> CATEGORIES = Set.of("DRINK", "JUICE", KIPIMO);
 
     /** Everyone signed in reads it: the main office to edit, a branch to choose from. */
     @GetMapping("/items")
@@ -84,12 +86,15 @@ public class CatalogController {
                     return new Response<>(null, "Barcode " + code + " tayari ni ya " + other.displayName(), ResponseStatus.WARNING);
         }
 
+        String category = body.getCategory() == null ? "DRINK" : body.getCategory().trim().toUpperCase();
+        if (KIPIMO.equals(category))
+            return saveKipimo(item, body);
+
         String packUnit = clean(body.getPackUnit());
         Integer perPack = body.getUnitsPerPack();
         if (packUnit != null && (perPack == null || perPack < 2))
             return new Response<>(null, "Sema chupa ngapi zinakaa kwenye " + packUnit, ResponseStatus.WARNING);
 
-        String category = body.getCategory() == null ? "DRINK" : body.getCategory().trim().toUpperCase();
         item.setName(body.getName().trim());
         item.setFlavour(clean(body.getFlavour()));
         item.setSize(clean(body.getSize()));
@@ -100,7 +105,62 @@ public class CatalogController {
         item.setBarcode(barcode);
         item.setPackBarcode(packBarcode);
         item.setQrCode(qrCode);
+        item.setMethod(null);
+        item.setLadder(new ArrayList<>());
+        item.setCutPieces(new ArrayList<>());
         log.info(LoggerUser.getEmail() + " saved catalog drink " + item.displayName());
+        return new Response<>(catalogRepository.save(item));
+    }
+
+    /**
+     * A stock item the kitchen uses (owner, 2026-11-14): either fixed measures
+     * (LADDER) or bought by the kilo and cut into counted pieces (CUT).
+     */
+    private Response<CatalogItem> saveKipimo(CatalogItem item, CatalogItem body) {
+        String method = "LADDER".equalsIgnoreCase(body.getMethod()) ? "LADDER" : "CUT";
+        item.setName(body.getName().trim());
+        item.setFlavour(clean(body.getFlavour()));
+        item.setSize(clean(body.getSize()));
+        item.setCategory(KIPIMO);
+        item.setMethod(method);
+        item.setBarcode(clean(body.getBarcode()));
+        item.setPackBarcode(null);
+        item.setQrCode(clean(body.getQrCode()));
+        item.setPackUnit(null);
+        item.setUnitsPerPack(1);
+        if ("LADDER".equals(method)) {
+            List<com.midland.bar.Bar.Dto.LadderLevel> ladder;
+            try {
+                ladder = com.midland.bar.Bar.Service.UnitLadders.normalise(body.getLadder());
+            } catch (com.midland.bar.Utils.Exceptions.BusinessException e) {
+                return new Response<>(null, e.getMessage(), ResponseStatus.WARNING);
+            }
+            item.setLadder(new ArrayList<>(ladder));
+            item.setCutPieces(new ArrayList<>());
+            item.setUnit(ladder.get(ladder.size() - 1).getName());
+        } else {
+            String unit = clean(body.getUnit());
+            item.setUnit(unit == null ? "Kilo" : unit);
+            List<com.midland.bar.Bar.Cut.CutPiece> pieces = new ArrayList<>();
+            Set<String> names = new HashSet<>();
+            for (com.midland.bar.Bar.Cut.CutPiece p : body.getCutPieces() == null ? List.<com.midland.bar.Bar.Cut.CutPiece>of() : body.getCutPieces()) {
+                String name = p == null ? null : clean(p.getName());
+                if (name == null)
+                    continue;
+                if (!names.add(name.toLowerCase()))
+                    return new Response<>(null, name + " imeandikwa mara mbili", ResponseStatus.WARNING);
+                Integer min = p.getMin() == null || p.getMin() <= 0 ? null : p.getMin();
+                Integer max = p.getMax() == null || p.getMax() <= 0 ? null : p.getMax();
+                if (min != null && max != null && min > max)
+                    return new Response<>(null, name + ": makadirio ya chini ni makubwa kuliko ya juu", ResponseStatus.WARNING);
+                pieces.add(new com.midland.bar.Bar.Cut.CutPiece(null, name, min, max));
+            }
+            if (pieces.isEmpty())
+                return new Response<>(null, "Andika angalau aina moja ya kipande, mfano Mshikaki", ResponseStatus.WARNING);
+            item.setCutPieces(pieces);
+            item.setLadder(new ArrayList<>());
+        }
+        log.info(LoggerUser.getEmail() + " saved catalog kipimo " + item.displayName() + " (" + method + ")");
         return new Response<>(catalogRepository.save(item));
     }
 
@@ -136,6 +196,9 @@ public class CatalogController {
             row.put("barcode", c.getBarcode());
             row.put("packBarcode", c.getPackBarcode());
             row.put("qrCode", c.getQrCode());
+            row.put("method", c.getMethod());
+            row.put("ladder", c.getLadder());
+            row.put("cutPieces", c.getCutPieces());
             BarServiceEntity s = mine.get(c.getUid());
             if (s == null)
                 s = handMade(c);
@@ -189,6 +252,14 @@ public class CatalogController {
                 continue;
             }
             r.put("name", c.displayName());
+            if (KIPIMO.equals(c.getCategory())) {
+                BarServiceEntity existing = mine.get(c.getUid());
+                if (existing == null)
+                    existing = handMade(c);
+                addKipimo(c, pick, existing, r);
+                results.add(r);
+                continue;
+            }
             if (pick.getPrice() == null || pick.getPrice() <= 0 || pick.getBuyingPrice() == null || pick.getBuyingPrice() <= 0) {
                 r.put("ok", false);
                 r.put("message", "Weka bei ya kuuza na ya kununua");
@@ -246,20 +317,76 @@ public class CatalogController {
         return new ResponseList<>(results);
     }
 
+    /**
+     * A kipimo into the branch's store: a stock item with the catalog's
+     * measures, and for one that is cut, its pieces too. Only the buying
+     * price (of one kilo, or of the largest measure) is the branch's own.
+     */
+    private void addKipimo(CatalogItem c, Pick pick, BarServiceEntity existing, Map<String, Object> r) {
+        if (pick.getBuyingPrice() == null || pick.getBuyingPrice() <= 0) {
+            r.put("ok", false);
+            r.put("message", "Weka bei ya kununua");
+            return;
+        }
+        boolean cut = !"LADDER".equals(c.getMethod());
+        BarServiceDTO dto = new BarServiceDTO();
+        dto.setUid(existing == null ? null : existing.getUid());
+        dto.setServiceName(existing == null ? c.displayName() : existing.getServiceName());
+        dto.setDescription(existing == null ? c.getFlavour() : existing.getDescription());
+        dto.setKind("STOCK_ITEM");
+        dto.setCategory(existing == null || existing.getCategory() == null ? "FOOD" : existing.getCategory());
+        // A store item the branch already has keeps its own measures, so the
+        // services drawing on it keep taking the right amount per sale.
+        List<com.midland.bar.Bar.Dto.LadderLevel> ladder = existing != null && existing.getUnitLadder() != null
+                ? com.midland.bar.Bar.Service.UnitLadders.fromJson(existing.getUnitLadder())
+                : cut ? new ArrayList<>(com.midland.bar.Bar.Cut.CutService.rawLadder(c.getUnit())) : c.getLadder();
+        dto.setUnitLadder(ladder.stream().map(l -> new com.midland.bar.Bar.Dto.LadderLevel(l.getName(), l.getPer(), null)).toList());
+        dto.setBarcode(existing == null || existing.getBarcode() == null ? c.getBarcode() : existing.getBarcode());
+        dto.setBuyingPrice(pick.getBuyingPrice());
+        dto.setTrackStock(true);
+        dto.setUsageType(existing == null ? null : existing.getUsageType());
+        Response<BarServiceEntity> saved = barService.saveBarService(dto);
+        if (saved.getData() == null) {
+            r.put("ok", false);
+            r.put("message", saved.getMessage());
+            return;
+        }
+        BarServiceEntity s = saved.getData();
+        if (!c.getUid().equals(s.getCatalogUid())) {
+            s.setCatalogUid(c.getUid());
+            barServiceRepository.save(s);
+        }
+        if (cut) {
+            Response<Map<String, Object>> pieces = cutService.setPieces(s.getUid(), c.getCutPieces());
+            if (pieces.getData() == null) {
+                r.put("ok", false);
+                r.put("message", pieces.getMessage());
+                return;
+            }
+        }
+        r.put("ok", true);
+        r.put("serviceUid", s.getUid());
+        r.put("updated", existing != null);
+    }
+
     private BarServiceEntity handMade(CatalogItem c) {
         String branch = LoggerUser.getBranchUID();
+        // A kipimo only takes over a store item, a drink only a product on sale.
+        boolean stockItem = KIPIMO.equals(c.getCategory());
+        java.util.function.Predicate<BarServiceEntity> kindOk = s ->
+                (com.midland.bar.Bar.Model.ServiceKind.of(s.getKind()) == com.midland.bar.Bar.Model.ServiceKind.STOCK_ITEM) == stockItem;
         for (String code : new String[]{c.getBarcode(), c.getPackBarcode(), c.getQrCode()}) {
             if (code == null)
                 continue;
             for (BarServiceEntity s : barServiceRepository.findByBarcode(branch, code))
-                if (s.getCatalogUid() == null)
+                if (s.getCatalogUid() == null && kindOk.test(s))
                     return s;
         }
         for (String name : new String[]{c.displayName(), c.getName()}) {
             if (name == null || name.isBlank())
                 continue;
             for (BarServiceEntity s : barServiceRepository.findByNameIgnoreCase(branch, name.trim().toLowerCase()))
-                if (s.getCatalogUid() == null)
+                if (s.getCatalogUid() == null && kindOk.test(s))
                     return s;
         }
         return null;

@@ -1,0 +1,373 @@
+package com.midland.bar.Bar.Cut;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.midland.bar.Bar.Dto.BarServiceDTO;
+import com.midland.bar.Bar.Dto.LadderLevel;
+import com.midland.bar.Bar.Model.BarServiceEntity;
+import com.midland.bar.Bar.Model.ServiceKind;
+import com.midland.bar.Bar.Repository.BarServiceRepository;
+import com.midland.bar.Bar.Service.BarService;
+import com.midland.bar.Bar.Service.CashUpService;
+import com.midland.bar.Bar.Service.UnitLadders;
+import com.midland.bar.Config.Security.LoggerUser;
+import com.midland.bar.Utils.MoneyLock;
+import com.midland.bar.Utils.Responses.Response;
+import com.midland.bar.Utils.Responses.ResponseList;
+import com.midland.bar.Utils.Responses.ResponsePage;
+import jakarta.transaction.Transactional;
+import lombok.Data;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.*;
+
+/**
+ * Cut and counted (owner, 2026-11-14). Meat is bought by the kilo but sold as
+ * mishkaki, portions and pande, and how many come from a kilo depends on the
+ * hand that cuts it. So instead of a fixed "1 kilo = 50 pieces", the cook cuts
+ * a weight, counts what came out and records it here: the weight leaves the
+ * raw stock, the counted pieces go into theirs, and sales take from those.
+ * Items with a fixed ladder keep working as before - both ways stand.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class CutService {
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final BarServiceRepository barServiceRepository;
+    private final StockCutRepository stockCutRepository;
+    private final BarService barService;
+    private final MoneyLock moneyLock;
+
+    /** The ladder of a raw item bought in [unit]: grams under a kilo, else just the unit. */
+    public static List<LadderLevel> rawLadder(String unit) {
+        String u = unit == null || unit.isBlank() ? "Kilo" : unit.trim();
+        String l = u.toLowerCase();
+        if (l.equals("kilo") || l.equals("kg") || l.equals("kilogramu") || l.equals("kilogram"))
+            return List.of(new LadderLevel("Gramu", 1, null), new LadderLevel(u, 1000, null));
+        if (l.equals("lita") || l.equals("litre") || l.equals("liter"))
+            return List.of(new LadderLevel("Mililita", 1, null), new LadderLevel(u, 1000, null));
+        return List.of(new LadderLevel(u, 1, null));
+    }
+
+    // ---------------------------------------------------------------- setup
+
+    /**
+     * Makes [raw] a cut item with these pieces. A piece with a uid (or the
+     * name of one it already has) is kept and only its range changes; a new
+     * name becomes a new stock item. Pieces left out are not removed - a
+     * piece may still have stock - they just stay as they are.
+     */
+    @Transactional
+    public Response<Map<String, Object>> setPieces(String rawUid, List<CutPiece> pieces) {
+        String branch = LoggerUser.getBranchUID();
+        BarServiceEntity raw = rawUid == null ? null : barServiceRepository.findBarServiceByUID(rawUid, branch)
+                .filter(s -> Boolean.TRUE.equals(s.getIsActive()) && ServiceKind.of(s.getKind()) == ServiceKind.STOCK_ITEM)
+                .orElse(null);
+        if (raw == null)
+            return new Response<>("Kipimo hakipo");
+        List<CutPiece> wanted = new ArrayList<>();
+        Set<String> names = new HashSet<>();
+        for (CutPiece p : pieces == null ? List.<CutPiece>of() : pieces) {
+            String name = p == null || p.getName() == null ? "" : p.getName().trim();
+            if (name.isEmpty())
+                continue;
+            if (!names.add(name.toLowerCase()))
+                return new Response<>(name + " imeandikwa mara mbili");
+            Integer min = p.getMin() == null || p.getMin() <= 0 ? null : p.getMin();
+            Integer max = p.getMax() == null || p.getMax() <= 0 ? null : p.getMax();
+            if (min != null && max != null && min > max)
+                return new Response<>(name + ": makadirio ya chini ni makubwa kuliko ya juu");
+            wanted.add(new CutPiece(p.getUid(), name, min, max));
+        }
+        if (wanted.isEmpty())
+            return new Response<>("Andika angalau aina moja ya kipande, mfano Mshikaki");
+
+        List<BarServiceEntity> have = barServiceRepository.findCutPieces(raw.getUid(), branch);
+        for (CutPiece p : wanted) {
+            BarServiceEntity piece = have.stream()
+                    .filter(h -> h.getUid().equals(p.getUid()) || pieceName(h, raw).equalsIgnoreCase(p.getName()))
+                    .findFirst().orElse(null);
+            if (piece == null) {
+                BarServiceDTO dto = new BarServiceDTO();
+                dto.setKind("STOCK_ITEM");
+                dto.setCategory(raw.getCategory() == null ? "FOOD" : raw.getCategory());
+                dto.setServiceName(p.getName() + " (" + raw.getServiceName() + ")");
+                dto.setDescription(raw.getServiceName());
+                dto.setUnit(p.getName());
+                dto.setBuyingPrice(0);
+                dto.setUnitLadder(List.of(new LadderLevel(p.getName(), 1, null)));
+                Response<BarServiceEntity> saved = barService.saveBarService(dto);
+                if (saved.getData() == null)
+                    return new Response<>(p.getName() + ": " + saved.getMessage());
+                piece = saved.getData();
+            }
+            piece.setCutFromUid(raw.getUid());
+            piece.setCutMin(p.getMin());
+            piece.setCutMax(p.getMax());
+            barServiceRepository.save(piece);
+        }
+        raw.setCutSource(true);
+        raw.update();
+        barServiceRepository.save(raw);
+        log.info("{} set {} piece(s) for {}", LoggerUser.getEmail(), wanted.size(), raw.getServiceName());
+        return new Response<>(view(raw));
+    }
+
+    /** Back to an ordinary stock item; its pieces stay as stock items of their own. */
+    @Transactional
+    public Response<Map<String, Object>> stopCutting(String rawUid) {
+        String branch = LoggerUser.getBranchUID();
+        BarServiceEntity raw = barServiceRepository.findBarServiceByUID(rawUid, branch).orElse(null);
+        if (raw == null)
+            return new Response<>("Kipimo hakipo");
+        raw.setCutSource(false);
+        barServiceRepository.save(raw);
+        for (BarServiceEntity p : barServiceRepository.findCutPieces(raw.getUid(), branch)) {
+            p.setCutFromUid(null);
+            barServiceRepository.save(p);
+        }
+        return new Response<>(view(raw));
+    }
+
+    // ---------------------------------------------------------------- read
+
+    /** Every cut item of the branch with its pieces and what is on hand. */
+    public ResponseList<Map<String, Object>> items() {
+        String branch = LoggerUser.getBranchUID();
+        if (branch == null)
+            return new ResponseList<>("Choose a branch first");
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (BarServiceEntity raw : barServiceRepository.findCutSources(branch))
+            out.add(view(raw));
+        return new ResponseList<>(out);
+    }
+
+    private Map<String, Object> view(BarServiceEntity raw) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("uid", raw.getUid());
+        m.put("name", raw.getServiceName());
+        m.put("code", raw.getServiceCode());
+        List<LadderLevel> ladder = UnitLadders.fromJson(raw.getUnitLadder());
+        m.put("ladder", ladder);
+        m.put("unit", raw.getUnit());
+        m.put("packUnit", raw.getPackUnit());
+        m.put("unitsPerPack", perPack(raw));
+        m.put("stock", qty(raw));
+        m.put("stockText", amountText(ladder, qty(raw)));
+        m.put("buyingPrice", raw.getBuyingPrice());
+        List<Map<String, Object>> pieces = new ArrayList<>();
+        for (BarServiceEntity p : barServiceRepository.findCutPieces(raw.getUid(), raw.getBranchUid())) {
+            Map<String, Object> pm = new LinkedHashMap<>();
+            pm.put("uid", p.getUid());
+            pm.put("name", pieceName(p, raw));
+            pm.put("serviceName", p.getServiceName());
+            pm.put("stock", qty(p));
+            pm.put("min", p.getCutMin());
+            pm.put("max", p.getCutMax());
+            pm.put("cost", p.getBuyingPrice());
+            pieces.add(pm);
+        }
+        m.put("pieces", pieces);
+        return m;
+    }
+
+    public ResponsePage<StockCut> history(String rawUid, LocalDate from, LocalDate to, Integer page, Integer size) {
+        LocalDate t = to == null ? LocalDate.now() : to;
+        LocalDate f = from == null ? t.minusDays(30) : from;
+        return new ResponsePage<>(stockCutRepository.findInBranch(LoggerUser.getBranchUID(),
+                rawUid == null || rawUid.isBlank() ? null : rawUid,
+                f.atStartOfDay(), t.plusDays(1).atStartOfDay(),
+                PageRequest.of(page == null ? 0 : page, size == null ? 20 : size)));
+    }
+
+    // ---------------------------------------------------------------- cut
+
+    @Data
+    public static class CutRequest {
+        private String rawUid;
+        /** Taken off the raw stock, in its smallest measure (grams). */
+        private Integer unitsUsed;
+        private List<Count> pieces;
+        private String note;
+    }
+
+    @Data
+    public static class Count {
+        private String uid;
+        private Integer count;
+    }
+
+    /**
+     * Records one cut: the weight leaves the raw stock, each counted piece goes
+     * into its own, and the weight's cost is spread over the pieces so the
+     * profit on each sale stays right. Rows are locked raw first, then the
+     * pieces in uid order, so two cuts at once cannot lose a count.
+     */
+    @Transactional
+    public Response<StockCut> cut(CutRequest req) {
+        String branch = LoggerUser.getBranchUID();
+        if (branch == null)
+            return new Response<>("Choose a branch first");
+        if (req == null || req.getRawUid() == null)
+            return new Response<>("Chagua kinachokatwa");
+        moneyLock.hold(LoggerUser.getBranchUIDOrMain()); // before any row lock - see MoneyLock
+        BarServiceEntity raw = barServiceRepository.findForUpdate(req.getRawUid(), branch)
+                .filter(s -> Boolean.TRUE.equals(s.getIsActive()) && Boolean.TRUE.equals(s.getCutSource()))
+                .orElse(null);
+        if (raw == null)
+            return new Response<>("Kipimo hiki hakikatwi");
+        int used = req.getUnitsUsed() == null ? 0 : req.getUnitsUsed();
+        List<LadderLevel> ladder = UnitLadders.fromJson(raw.getUnitLadder());
+        int before = qty(raw);
+        if (used <= 0)
+            return new Response<>("Andika kiasi kilichokatwa");
+        if (used > before)
+            return new Response<>("Store ina " + amountText(ladder, before) + " tu za " + raw.getServiceName()
+                    + " - ongeza stock kwanza");
+
+        Map<String, Integer> counts = new TreeMap<>();
+        for (Count c : req.getPieces() == null ? List.<Count>of() : req.getPieces())
+            if (c != null && c.getUid() != null && c.getCount() != null && c.getCount() > 0)
+                counts.merge(c.getUid(), c.getCount(), Integer::sum);
+        if (counts.isEmpty())
+            return new Response<>("Andika idadi ya vipande vilivyopatikana");
+
+        List<BarServiceEntity> pieces = new ArrayList<>();
+        for (String uid : counts.keySet()) {
+            BarServiceEntity p = barServiceRepository.findForUpdate(uid, branch)
+                    .filter(s -> Boolean.TRUE.equals(s.getIsActive()) && raw.getUid().equals(s.getCutFromUid()))
+                    .orElse(null);
+            if (p == null)
+                return new Response<>("Kipande kimoja si cha " + raw.getServiceName());
+            pieces.add(p);
+        }
+
+        int total = counts.values().stream().mapToInt(Integer::intValue).sum();
+        int rawPer = perPack(raw);
+        long cost = Math.round((double) used * (raw.getBuyingPrice() == null ? 0 : raw.getBuyingPrice()) / rawPer);
+        double buyUnits = (double) used / rawPer;
+
+        raw.setStockQuantity(before - used);
+        raw.update();
+        barServiceRepository.save(raw);
+
+        List<Map<String, Object>> lines = new ArrayList<>();
+        boolean byWeight = pieces.stream().allMatch(p -> p.getCutMin() != null && p.getCutMax() != null);
+        double weightSum = byWeight ? pieces.stream().mapToDouble(p -> counts.get(p.getUid()) / mid(p)).sum() : 0;
+        double lowNeed = 0, highNeed = 0;
+        boolean judged = true;
+        for (BarServiceEntity p : pieces) {
+            int count = counts.get(p.getUid());
+            int pBefore = qty(p);
+            // Cost spread by weight when every piece has its usual number per
+            // kilo (a pande carries more meat than a mshikaki), else by count.
+            double share = byWeight
+                    ? cost * (count / mid(p)) / weightSum
+                    : total == 0 ? 0 : (double) cost * count / total;
+            double oldValue = (double) Math.max(pBefore, 0) * (p.getBuyingPrice() == null ? 0 : p.getBuyingPrice()) / perPack(p);
+            int after = pBefore + count;
+            int unitCost = (int) Math.round((oldValue + share) / Math.max(Math.max(pBefore, 0) + count, 1));
+            p.setStockQuantity(after);
+            p.setBuyingPrice(unitCost * perPack(p));
+            p.update();
+            barServiceRepository.save(p);
+
+            Map<String, Object> line = new LinkedHashMap<>();
+            line.put("uid", p.getUid());
+            line.put("name", pieceName(p, raw));
+            line.put("count", count);
+            line.put("before", pBefore);
+            line.put("after", after);
+            line.put("cost", Math.round(share));
+            // The weight these pieces would have needed at the usual rate: a
+            // cut is off when the weight really used is outside that.
+            if (p.getCutMin() != null && p.getCutMax() != null) {
+                lowNeed += (double) count / p.getCutMax();
+                highNeed += (double) count / p.getCutMin();
+            } else {
+                judged = false;
+            }
+            line.put("min", p.getCutMin());
+            line.put("max", p.getCutMax());
+            lines.add(line);
+        }
+
+        // e.g. 10 kilo gave 40 mishkaki at 8-10 a kilo: 4-5 kilo worth - off.
+        boolean off = judged && (buyUnits < lowNeed * 0.999 || buyUnits > highNeed * 1.001);
+
+        StockCut c = new StockCut();
+        c.setRawUid(raw.getUid());
+        c.setRawName(raw.getServiceName());
+        c.setUnitsUsed(used);
+        c.setUsedText(amountText(ladder, used));
+        c.setRawBefore(before);
+        c.setRawAfter(before - used);
+        c.setCostValue(cost);
+        try {
+            c.setPiecesJson(JSON.writeValueAsString(lines));
+        } catch (Exception e) {
+            c.setPiecesJson("[]");
+        }
+        c.setOffRange(off);
+        if (judged) {
+            c.setUsualLow(Math.round(lowNeed * 100) / 100.0);
+            c.setUsualHigh(Math.round(highNeed * 100) / 100.0);
+        }
+        c.setNote(req.getNote() == null || req.getNote().isBlank() ? null : req.getNote().trim());
+        c.setCutBy(LoggerUser.getEmail());
+        c.setCutByName(CashUpService.nameOf(LoggerUser.getUser()));
+        c.setCutAt(LocalDateTime.now());
+        StockCut saved = stockCutRepository.save(c);
+        log.info("{} cut {} of {} into {} piece(s)", LoggerUser.getEmail(), c.getUsedText(), raw.getServiceName(), total);
+        return new Response<>(saved);
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    /** "Mshikaki" for "Mshikaki (Nyama ya ng'ombe)"; the unit is the piece's own name. */
+    private static String pieceName(BarServiceEntity piece, BarServiceEntity raw) {
+        if (piece.getUnit() != null && !piece.getUnit().isBlank())
+            return piece.getUnit();
+        String n = piece.getServiceName() == null ? "" : piece.getServiceName();
+        String tail = " (" + raw.getServiceName() + ")";
+        return n.endsWith(tail) ? n.substring(0, n.length() - tail.length()) : n;
+    }
+
+    /** Usual pieces per buying unit, the middle of its range. */
+    private static double mid(BarServiceEntity p) {
+        return Math.max((p.getCutMin() + p.getCutMax()) / 2.0, 0.0001);
+    }
+
+    private static int qty(BarServiceEntity s) {
+        return s.getStockQuantity() == null ? 0 : s.getStockQuantity();
+    }
+
+    private static int perPack(BarServiceEntity s) {
+        return s.getUnitsPerPack() == null || s.getUnitsPerPack() < 1 ? 1 : s.getUnitsPerPack();
+    }
+
+    /** 2500 grams -> "2 Kilo + 500 Gramu". */
+    static String amountText(List<LadderLevel> ladder, int units) {
+        if (ladder == null || ladder.isEmpty())
+            return String.valueOf(units);
+        List<String> parts = new ArrayList<>();
+        int left = Math.abs(units);
+        for (int i = ladder.size() - 1; i >= 0; i--) {
+            LadderLevel l = ladder.get(i);
+            int base = l.getBase() == null || l.getBase() < 1 ? 1 : l.getBase();
+            int n = left / base;
+            left -= n * base;
+            if (n > 0)
+                parts.add(n + " " + l.getName());
+        }
+        if (parts.isEmpty())
+            return "0 " + ladder.get(ladder.size() - 1).getName();
+        return (units < 0 ? "-" : "") + String.join(" + ", parts);
+    }
+}

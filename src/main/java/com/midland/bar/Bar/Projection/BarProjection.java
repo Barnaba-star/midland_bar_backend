@@ -65,6 +65,9 @@ public interface BarProjection {
 
     /** The QR code on the product, if it has one. */
     String getQrCode();
+    /** Cut and counted (owner, 2026-11-14): a raw item, and a piece's raw item. */
+    Boolean getCutSource();
+    String getCutFromUid();
     Integer getSaleUnitCount();
     String getSourceUnitLadder();
 

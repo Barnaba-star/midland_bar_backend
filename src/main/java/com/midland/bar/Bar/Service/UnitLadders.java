@@ -17,14 +17,14 @@ import java.util.Set;
  * the smallest, so every rung's size is worked out here as a count of it
  * (Kilo = 120).
  */
-final class UnitLadders {
+public final class UnitLadders {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private UnitLadders() {}
 
     /** Checks the rungs and fills in base for each. Throws with the reason when they do not make sense. */
-    static List<LadderLevel> normalise(List<LadderLevel> levels) {
+    public static List<LadderLevel> normalise(List<LadderLevel> levels) {
         if (levels == null || levels.isEmpty())
             throw new BusinessException("Add at least the smallest measure, e.g. Nyama");
         List<LadderLevel> out = new ArrayList<>();
@@ -49,7 +49,7 @@ final class UnitLadders {
         return out;
     }
 
-    static String toJson(List<LadderLevel> levels) {
+    public static String toJson(List<LadderLevel> levels) {
         try {
             return JSON.writeValueAsString(levels);
         } catch (Exception e) {
@@ -57,7 +57,7 @@ final class UnitLadders {
         }
     }
 
-    static List<LadderLevel> fromJson(String json) {
+    public static List<LadderLevel> fromJson(String json) {
         if (json == null || json.isBlank())
             return List.of();
         try {

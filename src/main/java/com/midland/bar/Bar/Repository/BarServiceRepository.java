@@ -42,6 +42,14 @@ public interface BarServiceRepository extends JpaRepository<BarServiceEntity, St
     @Query("SELECT s FROM BarServiceEntity s WHERE s.uid=:barServiceUID AND s.branchUid=:branchUID")
     Optional<BarServiceEntity> findForUpdate(@Param("barServiceUID") String barServiceUID, @Param("branchUID") String branchUID);
 
+    /** Stock items bought by weight and cut into counted pieces (owner, 2026-11-14). */
+    @Query("SELECT s FROM BarServiceEntity s WHERE s.isActive = true AND s.cutSource = true AND s.branchUid = :branchUID ORDER BY s.serviceName")
+    List<BarServiceEntity> findCutSources(@Param("branchUID") String branchUID);
+
+    /** The pieces one of those is cut into. */
+    @Query("SELECT s FROM BarServiceEntity s WHERE s.isActive = true AND s.cutFromUid = :rawUid AND s.branchUid = :branchUID ORDER BY s.serviceName")
+    List<BarServiceEntity> findCutPieces(@Param("rawUid") String rawUid, @Param("branchUID") String branchUID);
+
     /** A branch's products taken from the main office's drink catalog. */
     @Query("SELECT s FROM BarServiceEntity s WHERE s.isActive = true AND s.catalogUid IS NOT NULL AND s.branchUid = :branchUID")
     List<BarServiceEntity> findFromCatalog(@Param("branchUID") String branchUID);
@@ -72,7 +80,7 @@ public interface BarServiceRepository extends JpaRepository<BarServiceEntity, St
               s.saleUnitName AS saleUnitName,
               s.barcode AS barcode,
               s.packBarcode AS packBarcode,
-              s.qrCode AS qrCode,
+              s.qrCode AS qrCode, s.cutSource AS cutSource, s.cutFromUid AS cutFromUid,
               s.saleUnitCount AS saleUnitCount,
               src.unitLadder AS sourceUnitLadder,
               src.serviceName AS stockSourceName,
@@ -112,7 +120,7 @@ public interface BarServiceRepository extends JpaRepository<BarServiceEntity, St
               s.saleUnitName AS saleUnitName,
               s.barcode AS barcode,
               s.packBarcode AS packBarcode,
-              s.qrCode AS qrCode,
+              s.qrCode AS qrCode, s.cutSource AS cutSource, s.cutFromUid AS cutFromUid,
               s.saleUnitCount AS saleUnitCount,
               src.unitLadder AS sourceUnitLadder,
               src.serviceName AS stockSourceName,

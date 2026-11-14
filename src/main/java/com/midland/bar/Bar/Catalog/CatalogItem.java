@@ -2,6 +2,7 @@ package com.midland.bar.Bar.Catalog;
 
 import com.midland.bar.Utils.BaseEntity;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import lombok.Getter;
@@ -32,7 +33,7 @@ public class CatalogItem extends BaseEntity {
     @Column(name = "size", length = 40)
     private String size;
 
-    /** DRINK or JUICE - see ProductCategory. */
+    /** DRINK, JUICE, or KIPIMO for a stock item (nyama, mchele) - see ProductCategory. */
     @Column(name = "category", length = 20)
     private String category;
 
@@ -57,6 +58,24 @@ public class CatalogItem extends BaseEntity {
     /** The QR code on the label, when the drink has one beside its barcode (owner, 2026-11-14). */
     @Column(name = "qr_code", length = 255)
     private String qrCode;
+
+    /**
+     * For a KIPIMO (owner, 2026-11-14): LADDER - fixed measures, "Kilo = 50
+     * Nyama, Mshikaki = 3 Nyama" - or CUT - bought by [unit] (Kilo), cut by
+     * the cook and the pieces counted (see StockCut).
+     */
+    @Column(name = "method", length = 10)
+    private String method;
+
+    /** LADDER: the measures, smallest first. */
+    @Convert(converter = com.midland.bar.Bar.Cut.LadderConverter.class)
+    @Column(name = "ladder", columnDefinition = "TEXT")
+    private java.util.List<com.midland.bar.Bar.Dto.LadderLevel> ladder = new java.util.ArrayList<>();
+
+    /** CUT: the pieces it is cut into, each with how many usually come from one unit. */
+    @Convert(converter = com.midland.bar.Bar.Cut.CutPiecesConverter.class)
+    @Column(name = "cut_pieces", columnDefinition = "TEXT")
+    private java.util.List<com.midland.bar.Bar.Cut.CutPiece> cutPieces = new java.util.ArrayList<>();
 
     @Column(name = "created_by", length = 64)
     private String createdBy;

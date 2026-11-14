@@ -150,4 +150,26 @@ public class BarServiceEntity extends TenantEntity {
     @Column(name = "catalog_uid", length = 64)
     private String catalogUid;
 
+    /**
+     * Cut and counted (owner, 2026-11-14): true on a stock item that is bought
+     * by weight (nyama, kilo) and cut by the cook into pieces that are then
+     * counted - see StockCut. Its pieces are stock items with cutFromUid.
+     */
+    @Column(name = "cut_source")
+    private Boolean cutSource;
+
+    /** For a piece (Mshikaki, Portion, Pande): the stock item it is cut from. */
+    @Column(name = "cut_from_uid", length = 64)
+    private String cutFromUid;
+
+    /**
+     * Pieces usually got from one buying unit of the source (one kilo), as a
+     * range - only to point out a cut far from it, never to count stock.
+     */
+    @Column(name = "cut_min")
+    private Integer cutMin;
+
+    @Column(name = "cut_max")
+    private Integer cutMax;
+
 }
