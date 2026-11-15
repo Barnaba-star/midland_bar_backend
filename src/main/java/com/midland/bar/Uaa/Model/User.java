@@ -201,5 +201,25 @@ public class User extends BaseEntity {
     @Column(name = "account_name", length = 150)
     private String accountName;
 
+    /**
+     * Managed by MidlandHQ: the same username and password work in every
+     * Midland system, and a password changed here is carried to the others
+     * (HQ reads passwordChangedAt through /hq/users/changes).
+     */
+    @Column(name = "hq_linked")
+    private Boolean hqLinked = false;
+
+    /** When the stored password last changed - set by setPassword, never by loading. */
+    @Column(name = "password_changed_at")
+    @JsonIgnore
+    private LocalDateTime passwordChangedAt;
+
+    /** Every password change goes through here, so HQ can see it and spread it. */
+    public void setPassword(String password) {
+        if (password != null && !password.equals(this.password))
+            this.passwordChangedAt = LocalDateTime.now();
+        this.password = password;
+    }
+
 
 }

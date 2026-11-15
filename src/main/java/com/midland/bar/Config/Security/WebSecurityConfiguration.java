@@ -83,6 +83,8 @@ public class WebSecurityConfiguration {
                         // The customers' window behind a table's QR card (BarTable): read-only,
                         // the table's secret token in the path is the key, no login.
                         .requestMatchers("/public/**").permitAll()
+                        // MidlandHQ, server to server: HqKey checks X-HQ-Key on every call.
+                        .requestMatchers("/hq/**").permitAll()
                         .anyRequest().authenticated()
                 )
 

@@ -37,7 +37,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
-        return path != null && path.startsWith("/public/");
+        // /hq/** is MidlandHQ with its own key, never a person's login.
+        return path != null && (path.startsWith("/public/") || path.startsWith("/hq/"));
     }
 
     @Override
