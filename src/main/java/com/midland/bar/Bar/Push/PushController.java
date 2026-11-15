@@ -15,17 +15,22 @@ import java.util.Map;
 public class PushController {
     private final PushService pushService;
 
-    /** {token, staffUid}: a code + PIN session always rings for its own waiter. */
+    /**
+     * {token}: only a waiter signed in with their own code + PIN rings on this
+     * phone (owner, 2026-11-16: a manager's / customer's phone must not ring for
+     * a waiter). Any other sign-in takes the phone off the list.
+     */
     @PostMapping("/register")
     public Response<Map<String, Object>> register(@RequestBody Map<String, String> body) {
         String token = body == null ? null : body.get("token");
         if (token == null || token.isBlank() || token.length() > 400)
             return new Response<>("TOKEN_REQUIRED");
         String own = StaffSession.staffUid();
-        String staffUid = own != null ? own : body.get("staffUid");
-        if (staffUid == null || staffUid.isBlank())
-            return new Response<>("STAFF_REQUIRED");
-        pushService.register(token.trim(), LoggerUser.getBranchUIDOrMain(), staffUid.trim(), LoggerUser.getEmail());
+        if (own == null || own.isBlank()) {
+            pushService.unregister(token.trim());
+            return new Response<>(Map.of("registered", false, "push", pushService.ready()));
+        }
+        pushService.register(token.trim(), LoggerUser.getBranchUIDOrMain(), own, LoggerUser.getEmail());
         return new Response<>(Map.of("registered", true, "push", pushService.ready()));
     }
 

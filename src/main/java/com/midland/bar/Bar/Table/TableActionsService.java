@@ -120,7 +120,7 @@ public class TableActionsService {
         }
         callRepository.save(c);
         liveEvents.publish(t.getBranchUid(), TOPIC_CALLS);
-        pushService.ring(t.getBranchUid(), c.getStaffUid(), "c" + c.getUid(),
+        pushService.ring(t.getBranchUid(), c.getStaffUid(), c.getBillUid(), "c" + c.getUid(),
                 t.getName() + (TableCall.BILL.equals(kind) ? " inaomba bill" : " inakuita"));
         log.info("{} called ({}) in branch {}", t.getName(), kind, t.getBranchUid());
         return new Response<>(Map.of("kind", kind, "waiting", true));
@@ -210,9 +210,11 @@ public class TableActionsService {
                 c.setCalledAt(LocalDateTime.now());
                 c.setStaffUid(bill.getStaffUid());
                 c.setStaffName(bill.getStaffName());
+                c.setBillUid(bill.getUid());
+                c.setBillCode(bill.getSalesCode());
                 callRepository.save(c);
                 liveEvents.publish(t.getBranchUid(), TOPIC_CALLS);
-                pushService.ring(t.getBranchUid(), bill.getStaffUid(), "c" + c.getUid(),
+                pushService.ring(t.getBranchUid(), bill.getStaffUid(), bill.getUid(), "c" + c.getUid(),
                         t.getName() + " inaomba bill: " + c.getNote());
             }
         }
@@ -457,7 +459,7 @@ public class TableActionsService {
             straightThrough(t, o, forBill);
         // Not sent on by itself (a table's QR, or the bill's failed): waiters take it with Pokea.
         if (TableOrder.PENDING.equals(o.getStatus()))
-            pushService.ring(t.getBranchUid(), o.getStaffUid(), "o" + o.getUid(),
+            pushService.ring(t.getBranchUid(), o.getStaffUid(), o.getBillUid(), "o" + o.getUid(),
                     t.getName() + " imeagiza: " + lines.size() + " vitu, Tsh " + total);
         liveEvents.publish(t.getBranchUid(), TOPIC_CALLS);
         log.info("{} ordered {} line(s), Tsh {}", t.getName(), lines.size(), total);
@@ -606,7 +608,7 @@ public class TableActionsService {
             c.setStaffUid(bill.getStaffUid());
             c.setStaffName(bill.getStaffName());
             callRepository.save(c);
-            pushService.ring(bill.getBranchUid(), bill.getStaffUid(), "c" + c.getUid(),
+            pushService.ring(bill.getBranchUid(), bill.getStaffUid(), bill.getUid(), "c" + c.getUid(),
                     t.getName() + " imeagiza: " + c.getNote());
             liveEvents.publish(bill.getBranchUid(), "calls");
             liveEvents.publish(bill.getBranchUid(), "orders");

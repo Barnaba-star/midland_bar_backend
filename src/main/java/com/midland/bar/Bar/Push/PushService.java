@@ -94,11 +94,12 @@ public class PushService {
      * Rings [staffUid]'s phones in the branch, or every registered waiter's
      * phone there when no one is named. Sent after the caller's transaction
      * commits, on a thread of its own: the customer's request never waits.
-     * [key] = 'c<callUid>' / 'o<orderUid>' (the app rings once per key).
+     * [key] = 'c<callUid>' / 'o<orderUid>' (the app rings once per key);
+     * [billUid] lets the waiter's phone show the nickname it gave the bill.
      */
-    public void ring(String branchUid, String staffUid, String key, String body) {
+    public void ring(String branchUid, String staffUid, String billUid, String key, String body) {
         if (fcm == null || branchUid == null) return;
-        Runnable job = () -> sender.submit(() -> send(branchUid, staffUid, key, body));
+        Runnable job = () -> sender.submit(() -> send(branchUid, staffUid, billUid, key, body));
         if (TransactionSynchronizationManager.isSynchronizationActive())
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
@@ -110,7 +111,7 @@ public class PushService {
             job.run();
     }
 
-    private void send(String branchUid, String staffUid, String key, String body) {
+    private void send(String branchUid, String staffUid, String billUid, String key, String body) {
         try {
             List<PushToken> rows = staffUid == null || staffUid.isBlank()
                     ? repository.findByBranchUid(branchUid)
@@ -125,6 +126,8 @@ public class PushService {
                             .build())
                     .putData("kind", "WAITER_ALARM")
                     .putData("key", key == null ? "" : key)
+                    .putData("billUid", billUid == null ? "" : billUid)
+                    .putData("staffUid", staffUid == null ? "" : staffUid)
                     .putData("title", "MTEJA ANAKUHITAJI!")
                     .putData("body", body == null ? "" : body)
                     .build();
