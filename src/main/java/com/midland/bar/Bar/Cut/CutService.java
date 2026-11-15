@@ -331,7 +331,7 @@ public class CutService {
     // ---------------------------------------------------------------- helpers
 
     /** "Mshikaki" for "Mshikaki (Nyama ya ng'ombe)"; the unit is the piece's own name. */
-    private static String pieceName(BarServiceEntity piece, BarServiceEntity raw) {
+    public static String pieceName(BarServiceEntity piece, BarServiceEntity raw) {
         if (piece.getUnit() != null && !piece.getUnit().isBlank())
             return piece.getUnit();
         String n = piece.getServiceName() == null ? "" : piece.getServiceName();

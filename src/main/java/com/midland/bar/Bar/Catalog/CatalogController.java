@@ -41,7 +41,8 @@ public class CatalogController {
     private final com.midland.bar.Bar.Cut.CutService cutService;
 
     static final String KIPIMO = "KIPIMO";
-    private static final Set<String> CATEGORIES = Set.of("DRINK", "JUICE", KIPIMO);
+    static final String MAPISHI = "MAPISHI";
+    private static final Set<String> CATEGORIES = Set.of("DRINK", "JUICE", KIPIMO, MAPISHI);
 
     /** Everyone signed in reads it: the main office to edit, a branch to choose from. */
     @GetMapping("/items")
@@ -89,6 +90,8 @@ public class CatalogController {
         String category = body.getCategory() == null ? "DRINK" : body.getCategory().trim().toUpperCase();
         if (KIPIMO.equals(category))
             return saveKipimo(item, body);
+        if (MAPISHI.equals(category))
+            return saveMapishi(item, body);
 
         String packUnit = clean(body.getPackUnit());
         Integer perPack = body.getUnitsPerPack();
@@ -108,6 +111,7 @@ public class CatalogController {
         item.setMethod(null);
         item.setLadder(new ArrayList<>());
         item.setCutPieces(new ArrayList<>());
+        item.setRecipe(new ArrayList<>());
         log.info(LoggerUser.getEmail() + " saved catalog drink " + item.displayName());
         return new Response<>(catalogRepository.save(item));
     }
@@ -128,6 +132,7 @@ public class CatalogController {
         item.setQrCode(clean(body.getQrCode()));
         item.setPackUnit(null);
         item.setUnitsPerPack(1);
+        item.setRecipe(new ArrayList<>());
         if ("LADDER".equals(method)) {
             List<com.midland.bar.Bar.Dto.LadderLevel> ladder;
             try {
@@ -164,6 +169,80 @@ public class CatalogController {
         return new Response<>(catalogRepository.save(item));
     }
 
+    /**
+     * A dish the main office describes once (owner, 2026-11-15): which vipimo
+     * one sale takes and how much of each - "Wali samaki = 1 x Kipande
+     * (Samaki) + 1 x Sahani (Mchele)". A branch then only adds its price.
+     */
+    private Response<CatalogItem> saveMapishi(CatalogItem item, CatalogItem body) {
+        List<RecipePart> parts = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (RecipePart p : body.getRecipe() == null ? List.<RecipePart>of() : body.getRecipe()) {
+            if (p == null || p.getKipimoUid() == null || p.getKipimoUid().isBlank())
+                continue;
+            CatalogItem k = catalogRepository.findById(p.getKipimoUid())
+                    .filter(x -> Boolean.TRUE.equals(x.getIsActive()) && KIPIMO.equals(x.getCategory())).orElse(null);
+            if (k == null)
+                return new Response<>(null, "Chagua kila kipimo kutoka Vipimo", ResponseStatus.WARNING);
+            if (!seen.add(k.getUid()))
+                return new Response<>(null, k.displayName() + " kimeandikwa mara mbili - kiweke mara moja na kiasi chake", ResponseStatus.WARNING);
+            String unit = clean(p.getUnit());
+            String match = unit == null ? null : measures(k).stream().filter(m -> m.equalsIgnoreCase(unit)).findFirst().orElse(null);
+            if (match == null)
+                return new Response<>(null, "Chagua kipimo cha " + k.displayName() + " (" + String.join(", ", measures(k)) + ")", ResponseStatus.WARNING);
+            int count = p.getCount() == null ? 0 : p.getCount();
+            if (count < 1)
+                return new Response<>(null, "Sema " + match + " ngapi za " + k.displayName(), ResponseStatus.WARNING);
+            parts.add(new RecipePart(k.getUid(), match, count));
+        }
+        if (parts.isEmpty())
+            return new Response<>(null, "Chagua angalau kipimo kimoja cha mapishi haya", ResponseStatus.WARNING);
+        item.setName(body.getName().trim());
+        item.setFlavour(clean(body.getFlavour()));
+        item.setSize(clean(body.getSize()));
+        item.setCategory(MAPISHI);
+        item.setMethod(null);
+        item.setUnit(clean(body.getUnit()) == null ? "Sahani" : clean(body.getUnit()));
+        item.setPackUnit(null);
+        item.setUnitsPerPack(1);
+        item.setBarcode(clean(body.getBarcode()));
+        item.setPackBarcode(null);
+        item.setQrCode(clean(body.getQrCode()));
+        item.setLadder(new ArrayList<>());
+        item.setCutPieces(new ArrayList<>());
+        item.setRecipe(parts);
+        log.info(LoggerUser.getEmail() + " saved catalog dish " + item.displayName() + " (" + parts.size() + " vipimo)");
+        return new Response<>(catalogRepository.save(item));
+    }
+
+    /**
+     * What a dish may take of a kipimo: a measure of its ladder, or for one
+     * that is cut, one of its pieces or the raw weight (Gramu, Kilo).
+     */
+    static List<String> measures(CatalogItem k) {
+        List<String> out = new ArrayList<>();
+        if ("LADDER".equals(k.getMethod())) {
+            for (com.midland.bar.Bar.Dto.LadderLevel l : k.getLadder())
+                out.add(l.getName());
+        } else {
+            for (com.midland.bar.Bar.Cut.CutPiece p : k.getCutPieces())
+                out.add(p.getName());
+            for (com.midland.bar.Bar.Dto.LadderLevel l : com.midland.bar.Bar.Cut.CutService.rawLadder(k.getUnit()))
+                out.add(l.getName());
+        }
+        return out;
+    }
+
+    /** "3 x Mshikaki (Nyama) + 1 x Sahani (Mchele)" - what a dish takes, for the lists. */
+    private String recipeText(CatalogItem dish, Map<String, CatalogItem> byUid) {
+        List<String> bits = new ArrayList<>();
+        for (RecipePart p : dish.getRecipe()) {
+            CatalogItem k = byUid.get(p.getKipimoUid());
+            bits.add(p.getCount() + " x " + p.getUnit() + " (" + (k == null ? "?" : k.displayName()) + ")");
+        }
+        return String.join(" + ", bits);
+    }
+
     /** Set aside; branches that already sell it keep their product. */
     @PostMapping("/delete/{uid}")
     public Response<CatalogItem> delete(@PathVariable String uid) {
@@ -172,6 +251,13 @@ public class CatalogController {
         Optional<CatalogItem> found = catalogRepository.findById(uid).filter(c -> Boolean.TRUE.equals(c.getIsActive()));
         if (found.isEmpty())
             return new Response<>(null, "Kinywaji hakipo", ResponseStatus.WARNING);
+        if (KIPIMO.equals(found.get().getCategory())) {
+            List<String> dishes = catalogRepository.findAllSorted().stream()
+                    .filter(c -> MAPISHI.equals(c.getCategory()) && c.getRecipe().stream().anyMatch(p -> uid.equals(p.getKipimoUid())))
+                    .map(CatalogItem::displayName).toList();
+            if (!dishes.isEmpty())
+                return new Response<>(null, "Kipimo hiki kipo kwenye mapishi: " + String.join(", ", dishes) + ". Kiondoe huko kwanza.", ResponseStatus.WARNING);
+        }
         found.get().delete();
         return new Response<>(catalogRepository.save(found.get()));
     }
@@ -181,8 +267,12 @@ public class CatalogController {
     @GetMapping("/forBranch")
     public ResponseList<Map<String, Object>> forBranch() {
         Map<String, BarServiceEntity> mine = mineByCatalog();
+        List<CatalogItem> all = catalogRepository.findAllSorted();
+        Map<String, CatalogItem> byUid = new HashMap<>();
+        for (CatalogItem c : all)
+            byUid.put(c.getUid(), c);
         List<Map<String, Object>> out = new ArrayList<>();
-        for (CatalogItem c : catalogRepository.findAllSorted()) {
+        for (CatalogItem c : all) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("uid", c.getUid());
             row.put("name", c.getName());
@@ -199,6 +289,18 @@ public class CatalogController {
             row.put("method", c.getMethod());
             row.put("ladder", c.getLadder());
             row.put("cutPieces", c.getCutPieces());
+            if (MAPISHI.equals(c.getCategory())) {
+                row.put("recipe", c.getRecipe());
+                row.put("recipeText", recipeText(c, byUid));
+                // The vipimo this branch has not taken yet: the dish waits for them.
+                List<String> missing = new ArrayList<>();
+                for (RecipePart p : c.getRecipe()) {
+                    CatalogItem k = byUid.get(p.getKipimoUid());
+                    if (k == null || (mine.get(k.getUid()) == null && handMade(k) == null))
+                        missing.add(k == null ? "?" : k.displayName());
+                }
+                row.put("missing", missing);
+            }
             BarServiceEntity s = mine.get(c.getUid());
             if (s == null)
                 s = handMade(c);
@@ -257,6 +359,18 @@ public class CatalogController {
                 if (existing == null)
                     existing = handMade(c);
                 addKipimo(c, pick, existing, r);
+                // A kipimo taken now is there for the dishes after it in this list.
+                if (Boolean.TRUE.equals(r.get("ok")) && r.get("serviceUid") != null)
+                    barServiceRepository.findBarServiceByUID((String) r.get("serviceUid"), LoggerUser.getBranchUID())
+                            .ifPresent(s -> mine.put(c.getUid(), s));
+                results.add(r);
+                continue;
+            }
+            if (MAPISHI.equals(c.getCategory())) {
+                BarServiceEntity existing = mine.get(c.getUid());
+                if (existing == null)
+                    existing = handMade(c);
+                addMapishi(c, pick, existing, mine, r);
                 results.add(r);
                 continue;
             }
@@ -363,6 +477,86 @@ public class CatalogController {
                 r.put("message", pieces.getMessage());
                 return;
             }
+        }
+        r.put("ok", true);
+        r.put("serviceUid", s.getUid());
+        r.put("updated", existing != null);
+    }
+
+    /**
+     * A dish into the branch: a service drawing on the branch's own store
+     * items of the dish's vipimo, the first as its main one and the rest as
+     * other ingredients. Only the selling price is the branch's.
+     */
+    private void addMapishi(CatalogItem c, Pick pick, BarServiceEntity existing, Map<String, BarServiceEntity> mine, Map<String, Object> r) {
+        if (pick.getPrice() == null || pick.getPrice() <= 0) {
+            r.put("ok", false);
+            r.put("message", "Weka bei ya kuuza");
+            return;
+        }
+        String branch = LoggerUser.getBranchUID();
+        List<BarServiceDTO.IngredientDTO> parts = new ArrayList<>();
+        for (RecipePart p : c.getRecipe()) {
+            CatalogItem k = catalogRepository.findById(p.getKipimoUid()).filter(x -> Boolean.TRUE.equals(x.getIsActive())).orElse(null);
+            BarServiceEntity raw = k == null ? null : mine.get(k.getUid());
+            if (raw == null && k != null)
+                raw = handMade(k);
+            if (raw == null) {
+                r.put("ok", false);
+                r.put("message", "Chukua kipimo " + (k == null ? "" : k.displayName()) + " kwanza");
+                return;
+            }
+            BarServiceEntity from = raw;
+            if (com.midland.bar.Bar.Service.UnitLadders.fromJson(raw.getUnitLadder()).stream().noneMatch(l -> l.getName().equalsIgnoreCase(p.getUnit()))) {
+                // A piece of a cut kipimo: its own store item.
+                BarServiceEntity rawItem = raw;
+                from = barServiceRepository.findCutPieces(raw.getUid(), branch).stream()
+                        .filter(x -> com.midland.bar.Bar.Cut.CutService.pieceName(x, rawItem).equalsIgnoreCase(p.getUnit()))
+                        .findFirst().orElse(null);
+                if (from == null) {
+                    r.put("ok", false);
+                    r.put("message", raw.getServiceName() + " haina " + p.getUnit() + " - chukua kipimo hicho tena kwenye Huduma");
+                    return;
+                }
+            }
+            String unit = com.midland.bar.Bar.Service.UnitLadders.fromJson(from.getUnitLadder()).stream()
+                    .map(com.midland.bar.Bar.Dto.LadderLevel::getName)
+                    .filter(n -> n.equalsIgnoreCase(p.getUnit())).findFirst().orElse(p.getUnit());
+            BarServiceDTO.IngredientDTO in = new BarServiceDTO.IngredientDTO();
+            in.setStockItemUid(from.getUid());
+            in.setSaleUnitName(unit);
+            in.setSaleUnitCount(p.getCount());
+            parts.add(in);
+        }
+        if (parts.isEmpty()) {
+            r.put("ok", false);
+            r.put("message", "Mapishi haya hayana vipimo");
+            return;
+        }
+        BarServiceDTO dto = new BarServiceDTO();
+        dto.setUid(existing == null ? null : existing.getUid());
+        dto.setServiceName(existing == null ? c.displayName() : existing.getServiceName());
+        dto.setDescription(existing == null ? c.getFlavour() : existing.getDescription());
+        dto.setKind("SERVICE");
+        dto.setCategory(existing == null || existing.getCategory() == null ? "FOOD" : existing.getCategory());
+        dto.setUnit(c.getUnit());
+        dto.setBarcode(existing == null || existing.getBarcode() == null ? c.getBarcode() : existing.getBarcode());
+        dto.setPrice(pick.getPrice());
+        dto.setStockSource(parts.get(0).getStockItemUid());
+        dto.setSaleUnitName(parts.get(0).getSaleUnitName());
+        dto.setSaleUnitCount(parts.get(0).getSaleUnitCount());
+        dto.setExtraIngredients(new ArrayList<>(parts.subList(1, parts.size())));
+        dto.setUsageType(existing == null ? null : existing.getUsageType());
+        Response<BarServiceEntity> saved = barService.saveBarService(dto);
+        if (saved.getData() == null) {
+            r.put("ok", false);
+            r.put("message", saved.getMessage());
+            return;
+        }
+        BarServiceEntity s = saved.getData();
+        if (!c.getUid().equals(s.getCatalogUid())) {
+            s.setCatalogUid(c.getUid());
+            barServiceRepository.save(s);
         }
         r.put("ok", true);
         r.put("serviceUid", s.getUid());

@@ -33,7 +33,7 @@ public class CatalogItem extends BaseEntity {
     @Column(name = "size", length = 40)
     private String size;
 
-    /** DRINK, JUICE, or KIPIMO for a stock item (nyama, mchele) - see ProductCategory. */
+    /** DRINK, JUICE, KIPIMO for a stock item (nyama, mchele), or MAPISHI for a dish made from vipimo - see ProductCategory. */
     @Column(name = "category", length = 20)
     private String category;
 
@@ -76,6 +76,15 @@ public class CatalogItem extends BaseEntity {
     @Convert(converter = com.midland.bar.Bar.Cut.CutPiecesConverter.class)
     @Column(name = "cut_pieces", columnDefinition = "TEXT")
     private java.util.List<com.midland.bar.Bar.Cut.CutPiece> cutPieces = new java.util.ArrayList<>();
+
+    /**
+     * For a MAPISHI (owner, 2026-11-15): the vipimo one sale of the dish takes,
+     * the first being its main one. A branch that takes the dish gets a
+     * service drawing on its own store items of those vipimo.
+     */
+    @Convert(converter = RecipeConverter.class)
+    @Column(name = "recipe", columnDefinition = "TEXT")
+    private java.util.List<RecipePart> recipe = new java.util.ArrayList<>();
 
     @Column(name = "created_by", length = 64)
     private String createdBy;
