@@ -63,6 +63,7 @@ public class TableActionsService {
     private final BillQrService billQrService;
     private final com.midland.bar.Uaa.Repository.UserRepository userRepository;
     private final com.midland.bar.Setting.Repository.BranchRepository branchRepository;
+    private final com.midland.bar.Bar.Push.PushService pushService;
 
     /** A table by its QR token - or a bill by its own (the bill read as a table of its own). */
     private Optional<BarTable> table(String token) {
@@ -109,8 +110,18 @@ public class TableActionsService {
                 c.setStaffUid(s.getUid());
                 c.setStaffName(com.midland.bar.Bar.Service.StaffSellService.fullName(s));
             });
+        // A bill's own QR: the call belongs to that bill's waiter.
+        var callBill = c.getStaffUid() == null && BillQrService.isBill(t) ? billOf(t) : null;
+        if (callBill != null) {
+            c.setStaffUid(callBill.getStaffUid());
+            c.setStaffName(callBill.getStaffName());
+            c.setBillUid(callBill.getUid());
+            c.setBillCode(callBill.getSalesCode());
+        }
         callRepository.save(c);
         liveEvents.publish(t.getBranchUid(), TOPIC_CALLS);
+        pushService.ring(t.getBranchUid(), c.getStaffUid(), "c" + c.getUid(),
+                t.getName() + (TableCall.BILL.equals(kind) ? " inaomba bill" : " inakuita"));
         log.info("{} called ({}) in branch {}", t.getName(), kind, t.getBranchUid());
         return new Response<>(Map.of("kind", kind, "waiting", true));
     }
@@ -197,8 +208,12 @@ public class TableActionsService {
                 c.setKind(TableCall.BILL);
                 c.setNote("Bill " + bill.getSalesCode() + (bill.getStaffName() == null ? "" : " (" + bill.getStaffName() + ")"));
                 c.setCalledAt(LocalDateTime.now());
+                c.setStaffUid(bill.getStaffUid());
+                c.setStaffName(bill.getStaffName());
                 callRepository.save(c);
                 liveEvents.publish(t.getBranchUid(), TOPIC_CALLS);
+                pushService.ring(t.getBranchUid(), bill.getStaffUid(), "c" + c.getUid(),
+                        t.getName() + " inaomba bill: " + c.getNote());
             }
         }
 
@@ -440,6 +455,10 @@ public class TableActionsService {
         orderRepository.save(o);
         if (forBill != null)
             straightThrough(t, o, forBill);
+        // Not sent on by itself (a table's QR, or the bill's failed): waiters take it with Pokea.
+        if (TableOrder.PENDING.equals(o.getStatus()))
+            pushService.ring(t.getBranchUid(), o.getStaffUid(), "o" + o.getUid(),
+                    t.getName() + " imeagiza: " + lines.size() + " vitu, Tsh " + total);
         liveEvents.publish(t.getBranchUid(), TOPIC_CALLS);
         log.info("{} ordered {} line(s), Tsh {}", t.getName(), lines.size(), total);
         return new Response<>(Map.of("uid", o.getUid(), "status", o.getStatus()));
@@ -587,6 +606,8 @@ public class TableActionsService {
             c.setStaffUid(bill.getStaffUid());
             c.setStaffName(bill.getStaffName());
             callRepository.save(c);
+            pushService.ring(bill.getBranchUid(), bill.getStaffUid(), "c" + c.getUid(),
+                    t.getName() + " imeagiza: " + c.getNote());
             liveEvents.publish(bill.getBranchUid(), "calls");
             liveEvents.publish(bill.getBranchUid(), "orders");
             liveEvents.publish(bill.getBranchUid(), "bills");
