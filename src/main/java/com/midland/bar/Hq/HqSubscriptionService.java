@@ -1,5 +1,6 @@
 package com.midland.bar.Hq;
 
+import com.midland.bar.Payment.Model.CommissionPayout;
 import com.midland.bar.Payment.Model.SubscriptionPayment;
 import com.midland.bar.Setting.Model.Branch;
 import jakarta.persistence.EntityManager;
@@ -46,6 +47,25 @@ public class HqSubscriptionService {
             payments.add(m);
         }
 
+        // Midland's spending: commission actually handed over (staff, director, root) in the period.
+        List<Map<String, Object>> payouts = new ArrayList<>();
+        for (CommissionPayout c : em.createQuery("""
+                SELECT c FROM CommissionPayout c
+                WHERE c.paidAt >= :from AND c.paidAt <= :to AND (c.isActive IS NULL OR c.isActive = true)
+                ORDER BY c.paidAt DESC
+                """, CommissionPayout.class).setParameter("from", from).setParameter("to", to).getResultList()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("roleCode", c.getRoleCode() == null ? "STAFF" : c.getRoleCode());
+            m.put("staffName", c.getStaffName());
+            m.put("amount", c.getAmount() == null ? 0 : c.getAmount());
+            m.put("paidAt", c.getPaidAt() == null ? null : c.getPaidAt().toString());
+            m.put("periodYear", c.getPeriodYear());
+            m.put("periodMonth", c.getPeriodMonth());
+            m.put("paidByName", c.getPaidByName());
+            m.put("note", c.getNote());
+            payouts.add(m);
+        }
+
         LocalDate today = LocalDate.now();
         List<Map<String, Object>> branches = new ArrayList<>();
         for (Branch b : em.createQuery("SELECT b FROM Branch b WHERE b.isActive = true ORDER BY b.branchName", Branch.class)
@@ -69,6 +89,7 @@ public class HqSubscriptionService {
         out.put("from", from.toString());
         out.put("to", to.toString());
         out.put("payments", payments);
+        out.put("payouts", payouts);
         out.put("branches", branches);
         return out;
     }
