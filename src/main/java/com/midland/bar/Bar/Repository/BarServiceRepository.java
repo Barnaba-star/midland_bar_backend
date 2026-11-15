@@ -168,4 +168,8 @@ public interface BarServiceRepository extends JpaRepository<BarServiceEntity, St
     /** Who already carries this barcode in the branch (owner, 2026-11-12). */
     @Query("SELECT s FROM BarServiceEntity s WHERE s.branchUid = :branchUid AND (s.barcode = :barcode OR s.packBarcode = :barcode OR s.qrCode = :barcode) AND s.isActive = true")
     java.util.List<BarServiceEntity> findByBarcode(@Param("branchUid") String branchUid, @Param("barcode") String barcode);
+
+    /** Products shown to the camera at least once (owner, 2026-11-15) - matched against a new photo. */
+    @Query("SELECT s FROM BarServiceEntity s WHERE s.branchUid = :branchUid AND s.isActive = true AND (s.photoWords IS NOT NULL OR s.photoColor IS NOT NULL)")
+    java.util.List<BarServiceEntity> findPhotoTaught(@Param("branchUid") String branchUid);
 }

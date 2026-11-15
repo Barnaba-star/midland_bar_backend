@@ -172,4 +172,17 @@ public class BarServiceEntity extends TenantEntity {
     @Column(name = "cut_max")
     private Integer cutMax;
 
+    /**
+     * Teach-by-photo (owner, 2026-11-15): the words the phone read off this
+     * product's label in the photos it was shown ("castle", "lite", "375ml"),
+     * space-separated. A new photo is matched against these - only to suggest,
+     * the person still taps the right one.
+     */
+    @Column(name = "photo_words", length = 1000)
+    private String photoWords;
+
+    /** The label's colour mix from those photos (hue bins, 0-99 each, comma-separated). */
+    @Column(name = "photo_color", length = 200)
+    private String photoColor;
+
 }
