@@ -581,7 +581,13 @@ public class TableActionsService {
                     + ("COLD".equals(l.get("serving")) ? " (Baridi)" : "WARM".equals(l.get("serving")) ? " (Moto)" : "")).toList());
             c.setNote(what.length() > 300 ? what.substring(0, 297) + "..." : what);
             c.setCalledAt(LocalDateTime.now());
+            // Whose bill: only that waiter's phone rings the full-screen alarm (owner, 2026-11-15).
+            c.setBillUid(bill.getUid());
+            c.setBillCode(bill.getSalesCode());
+            c.setStaffUid(bill.getStaffUid());
+            c.setStaffName(bill.getStaffName());
             callRepository.save(c);
+            liveEvents.publish(bill.getBranchUid(), "calls");
             liveEvents.publish(bill.getBranchUid(), "orders");
             liveEvents.publish(bill.getBranchUid(), "bills");
         } catch (RuntimeException e) {
