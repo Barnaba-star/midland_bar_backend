@@ -33,6 +33,7 @@ public class HqController {
     private final HqKey hqKey;
     private final HqSummaryService summaryService;
     private final HqUserService userService;
+    private final HqSubscriptionService subscriptionService;
 
     @GetMapping("/ping")
     public Map<String, Object> ping(@RequestHeader(value = KEY, required = false) String key) {
@@ -65,6 +66,17 @@ public class HqController {
         if (to.isBefore(from) || ChronoUnit.DAYS.between(from, to) > 366)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BAD_RANGE");
         return summaryService.summary(from, to);
+    }
+
+    /** Midland's income: subscription payments from..to inclusive, and every branch's subscription today. */
+    @GetMapping("/subscriptions")
+    public Map<String, Object> subscriptions(@RequestHeader(value = KEY, required = false) String key,
+                                             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        hqKey.check(key);
+        if (to.isBefore(from) || ChronoUnit.DAYS.between(from, to) > 366)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BAD_RANGE");
+        return subscriptionService.subscriptions(from, to);
     }
 
     @GetMapping("/users")
