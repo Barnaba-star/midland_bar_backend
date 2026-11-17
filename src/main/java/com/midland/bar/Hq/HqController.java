@@ -34,6 +34,7 @@ public class HqController {
     private final HqSummaryService summaryService;
     private final HqUserService userService;
     private final HqSubscriptionService subscriptionService;
+    private final HqActivityService activityService;
 
     @GetMapping("/ping")
     public Map<String, Object> ping(@RequestHeader(value = KEY, required = false) String key) {
@@ -77,6 +78,28 @@ public class HqController {
         if (to.isBefore(from) || ChronoUnit.DAYS.between(from, to) > 366)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BAD_RANGE");
         return subscriptionService.subscriptions(from, to);
+    }
+
+    /** Every customer payment from..to inclusive (rows newest first, at most limit; totals cover all). */
+    @GetMapping("/payments")
+    public Map<String, Object> payments(@RequestHeader(value = KEY, required = false) String key,
+                                        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                        @RequestParam(required = false) String branchCode,
+                                        @RequestParam(defaultValue = "500") int limit) {
+        hqKey.check(key);
+        if (to.isBefore(from) || ChronoUnit.DAYS.between(from, to) > 366)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BAD_RANGE");
+        return activityService.payments(from, to, branchCode, limit);
+    }
+
+    /** Errors this system recorded since a moment (error_logs), newest first. */
+    @GetMapping("/errors")
+    public Map<String, Object> errors(@RequestHeader(value = KEY, required = false) String key,
+                                      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime since,
+                                      @RequestParam(defaultValue = "200") int limit) {
+        hqKey.check(key);
+        return activityService.errors(since, limit);
     }
 
     @GetMapping("/users")
