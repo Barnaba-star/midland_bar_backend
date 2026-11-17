@@ -1,6 +1,8 @@
 package com.midland.bar.Hq;
 
 import com.midland.bar.Monitoring.Model.ErrorLog;
+import com.midland.bar.Payment.Dto.PayrollDTO;
+import com.midland.bar.Payment.Service.PayrollService;
 import com.midland.bar.Setting.Model.Branch;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
@@ -33,6 +35,7 @@ public class HqActivityService {
     static final int MAX_ROWS = 2000;
 
     private final EntityManager em;
+    private final PayrollService payrollService;
 
     /** One kind of payment: rows = uid, branchUid, ref, method, amount, at, by[, customer]; totals = branchUid, method, sum, count. */
     private record Source(String kind, String rows, String totals) {
@@ -169,6 +172,28 @@ public class HqActivityService {
         out.put("since", since.toString());
         out.put("count", count);
         out.put("rows", rows);
+        return out;
+    }
+
+    /**
+     * The month's commission split (ROOT / DIRECTOR / STAFF, per person) exactly
+     * as this system's own Payroll page shows it, with each person's username so
+     * HQ can put one person's shares from every system on one line.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> payroll(Integer year, Integer month) {
+        PayrollDTO p = payrollService.findPayroll(year, month).getData();
+        Map<String, String> usernames = new LinkedHashMap<>();
+        List<String> uids = p.getLines() == null ? List.of()
+                : p.getLines().stream().map(l -> l.getUid()).filter(java.util.Objects::nonNull).toList();
+        if (!uids.isEmpty())
+            for (Object[] x : em.createQuery("SELECT u.uid, u.username FROM User u WHERE u.uid IN :ids", Object[].class)
+                    .setParameter("ids", uids).getResultList())
+                usernames.put(String.valueOf(x[0]), x[1] == null ? null : String.valueOf(x[1]));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("system", HqKey.SYSTEM);
+        out.put("payroll", p);
+        out.put("usernames", usernames);
         return out;
     }
 

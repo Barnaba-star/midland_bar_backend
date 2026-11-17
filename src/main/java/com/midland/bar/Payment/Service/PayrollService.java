@@ -47,7 +47,12 @@ public class PayrollService {
     private final BranchRepository branchRepository;
 
     public Response<PayrollDTO> findPayroll(Integer year, Integer month) {
-        log.info(LoggerUser.getEmail() + " is accessing the payroll");
+        // MidlandHQ reads this with its key, not a person's login (no one to name).
+        try {
+            log.info(LoggerUser.getEmail() + " is accessing the payroll");
+        } catch (RuntimeException e) {
+            log.info("MidlandHQ is reading the payroll");
+        }
 
         YearMonth period = (year == null || month == null) ? YearMonth.now() : YearMonth.of(year, month);
 

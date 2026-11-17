@@ -93,6 +93,17 @@ public class HqController {
         return activityService.payments(from, to, branchCode, limit);
     }
 
+    /** The month's commission split per person (ROOT / DIRECTOR / STAFF), as the Payroll page. */
+    @GetMapping("/payroll")
+    public Map<String, Object> payroll(@RequestHeader(value = KEY, required = false) String key,
+                                       @RequestParam(required = false) Integer year,
+                                       @RequestParam(required = false) Integer month) {
+        hqKey.check(key);
+        if (month != null && (month < 1 || month > 12))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BAD_MONTH");
+        return activityService.payroll(year, month);
+    }
+
     /** Errors this system recorded since a moment (error_logs), newest first. */
     @GetMapping("/errors")
     public Map<String, Object> errors(@RequestHeader(value = KEY, required = false) String key,
