@@ -27,6 +27,34 @@ public final class MainOfficeRoles {
     private MainOfficeRoles() {
     }
 
+    /**
+     * Never carried over from CEO to DIRECTOR, even if someone ticked them on
+     * the CEO role in Settings > Role: what only ROOT may do (platform config,
+     * storage, purging the audit log, paying commission out).
+     */
+    public static final Set<String> ROOT_ONLY_PERMISSIONS = Set.of(
+            "ROOT", "VIEW_PLATFORM_SETTING", "SAVE_PLATFORM_SETTING", "PURGE_AUDIT_LOG", "PAY_COMMISSION");
+
+    /**
+     * Owner, 2026-11-17: DIRECTOR has everything inside the POS window - what
+     * the CEO role holds (view, save, pay, delete, approve, reports, POS
+     * Setting), on top of its own Settings permissions. Not ROOT: the
+     * ROOT-only permissions stay out, and branch scoping is BranchAccess's.
+     */
+    public static boolean getsCeoPos(User user) {
+        return has(user, "DIRECTOR");
+    }
+
+    /** The CEO role's permissions a DIRECTOR picks up - every one but ROOT_ONLY_PERMISSIONS. */
+    public static List<String> ceoPosPermissions(java.util.Collection<String> ceoPermissions) {
+        if (ceoPermissions == null)
+            return List.of();
+        return ceoPermissions.stream()
+                .filter(n -> n != null && !ROOT_ONLY_PERMISSIONS.contains(n))
+                .distinct()
+                .toList();
+    }
+
     /** ROOT and DIRECTOR: every role, including the main office's. */
     public static boolean seesAllRoles(User user) {
         return Boolean.TRUE.equals(user.getIsRoot()) || has(user, "ROOT") || has(user, "DIRECTOR");

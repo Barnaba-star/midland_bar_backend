@@ -24,6 +24,7 @@ public class JwtTokenUtil {
     private final PlatformSettingService platformSettingService;
     private final BranchAccess branchAccess;
     private final com.midland.bar.Uaa.Repository.PermissionRepository permissionRepository;
+    private final com.midland.bar.Setting.Repository.RoleRepository roleRepository;
 
 
 
@@ -67,6 +68,18 @@ public class JwtTokenUtil {
                     .filter(n -> n != null && n.startsWith("VIEW_"))
                     .forEach(merged::add);
             permissions = new java.util.ArrayList<>(merged);
+        }
+        // DIRECTOR (owner, 2026-11-17): everything inside POS - whatever the
+        // CEO role holds today, read from the DB, merged with its own. Never
+        // ROOT, never the ROOT-only permissions (MainOfficeRoles).
+        if (MainOfficeRoles.getsCeoPos(user)) {
+            Role ceo = roleRepository.findByCode("CEO");
+            if (ceo != null && ceo.getPermission() != null) {
+                java.util.Set<String> merged = new java.util.LinkedHashSet<>(permissions);
+                merged.addAll(MainOfficeRoles.ceoPosPermissions(
+                        ceo.getPermission().stream().map(Permission::getName).toList()));
+                permissions = new java.util.ArrayList<>(merged);
+            }
         }
         String userUID = user.getUid();
 

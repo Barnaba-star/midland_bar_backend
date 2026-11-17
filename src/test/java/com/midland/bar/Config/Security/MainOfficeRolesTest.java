@@ -57,4 +57,17 @@ class MainOfficeRolesTest {
         assertFalse(MainOfficeRoles.seesAllBranches(user("STAFF")));
         assertFalse(MainOfficeRoles.visibleRoleCodes(user("STAFF")).contains("STAFF"));
     }
+
+    @Test
+    void directorPicksUpTheCeosPosPermissionsButNothingRootOnly() {
+        assertTrue(MainOfficeRoles.getsCeoPos(user("DIRECTOR")));
+        assertFalse(MainOfficeRoles.getsCeoPos(user("STAFF")));
+        assertFalse(MainOfficeRoles.getsCeoPos(user("ADMIN")));
+        assertFalse(MainOfficeRoles.getsCeoPos(user("CEO")));
+        List<String> got = MainOfficeRoles.ceoPosPermissions(
+                List.of("SAVE_SALES", "DELETE_SALES", "PAY_STAFF", "REFUND_SALES", "ROOT", "SAVE_PLATFORM_SETTING", "PAY_COMMISSION"));
+        assertTrue(got.containsAll(List.of("SAVE_SALES", "DELETE_SALES", "PAY_STAFF", "REFUND_SALES")));
+        assertFalse(got.contains("ROOT") || got.contains("SAVE_PLATFORM_SETTING") || got.contains("PAY_COMMISSION"));
+        assertTrue(MainOfficeRoles.ceoPosPermissions(null).isEmpty());
+    }
 }
