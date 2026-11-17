@@ -3,6 +3,10 @@ package com.midland.bar.Hq;
 import com.midland.bar.Monitoring.Model.ErrorLog;
 import com.midland.bar.Payment.Dto.PayrollDTO;
 import com.midland.bar.Payment.Service.PayrollService;
+import com.midland.bar.Uaa.Model.User;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import com.midland.bar.Setting.Model.Branch;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
@@ -182,7 +186,23 @@ public class HqActivityService {
      */
     @Transactional(readOnly = true)
     public Map<String, Object> payroll(Integer year, Integer month) {
-        PayrollDTO p = payrollService.findPayroll(year, month).getData();
+        // The payroll services read "who is asking" (and show everything only to
+        // the platform's ROOT). HQ asks with its key, so the read runs as this
+        // system's ROOT account for the length of the call - read only.
+        List<User> roots = em.createQuery("SELECT u FROM User u WHERE u.isRoot = true ORDER BY u.createdAt", User.class)
+                .setMaxResults(1).getResultList();
+        if (roots.isEmpty())
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "NO_ROOT");
+        SecurityContext before = SecurityContextHolder.getContext();
+        SecurityContext ctx = SecurityContextHolder.createEmptyContext();
+        ctx.setAuthentication(new UsernamePasswordAuthenticationToken(roots.get(0), null, List.of()));
+        SecurityContextHolder.setContext(ctx);
+        PayrollDTO p;
+        try {
+            p = payrollService.findPayroll(year, month).getData();
+        } finally {
+            SecurityContextHolder.setContext(before);
+        }
         Map<String, String> usernames = new LinkedHashMap<>();
         List<String> uids = p.getLines() == null ? List.of()
                 : p.getLines().stream().map(l -> l.getUid()).filter(java.util.Objects::nonNull).toList();
