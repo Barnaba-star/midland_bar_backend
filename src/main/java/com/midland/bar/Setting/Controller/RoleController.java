@@ -86,4 +86,21 @@ public class RoleController {
     public ResponseList<BranchProjection> findRoleByBranch(){
         return roleService.findRoleByBranch();
     }
+
+    /**
+     * What the signed-in user may see and do right now (owner, 2026-11-20).
+     * The website and the app read this when they open and every few minutes,
+     * so a menu, tab or button ticked on or off in Settings > Role shows or
+     * hides without signing in again. Same list the backend checks.
+     */
+    @GetMapping("/myAccess")
+    public java.util.Map<String, Object> myAccess() {
+        org.springframework.security.core.Authentication auth =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        java.util.List<String> names = auth == null ? java.util.List.of()
+                : auth.getAuthorities().stream().map(a -> a.getAuthority()).distinct().toList();
+        return java.util.Map.of(
+                "isRoot", names.contains("ROOT"),
+                "permissions", names);
+    }
 }

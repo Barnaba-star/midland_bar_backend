@@ -104,20 +104,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 authorities = List.of(new SimpleGrantedAuthority("ROOT"));
             } else {
                 List<SimpleGrantedAuthority> roles = jwtTokenUtil.extractRoles(token);
-                List<SimpleGrantedAuthority> permissions = new ArrayList<>(jwtTokenUtil.extractPermission(token));
-                // Plus what their roles hold now: a permission added to a role
-                // (a new feature, or Settings > Role) works without signing in
-                // again - the token only knew the ones of the day they signed in.
-                if (user != null && user.getRoles() != null) {
-                    java.util.Set<String> have = new java.util.HashSet<>();
-                    permissions.forEach(a -> have.add(a.getAuthority()));
-                    user.getRoles().forEach(r -> {
-                        if (r.getPermission() != null)
-                            r.getPermission().forEach(p -> {
-                                if (p.getName() != null && have.add(p.getName()))
-                                    permissions.add(new SimpleGrantedAuthority(p.getName()));
-                            });
-                    });
+                // What their roles hold NOW (owner, 2026-11-20): a permission
+                // added in Settings > Role works at once, and one taken away
+                // stops at once - the token only knew the day they signed in.
+                // (The user is cached 30 s and dropped on any role change.)
+                List<SimpleGrantedAuthority> permissions = new ArrayList<>();
+                if (user != null) {
+                    jwtTokenUtil.permissionsFor(user).forEach(n -> permissions.add(new SimpleGrantedAuthority(n)));
+                } else {
+                    permissions.addAll(jwtTokenUtil.extractPermission(token));
                 }
                 authorities = mergeAuthorities(roles, permissions);
             }

@@ -51,36 +51,8 @@ public class JwtTokenUtil {
         // of its own, and is independently recognised through the isRoot claim.
         List<Role> userRoles = user.getRoles() == null ? List.<Role>of() : user.getRoles();
         List<String> roles = userRoles.stream().map(Role::getName).toList();
-        List<String> permissions = userRoles.stream()
-                .flatMap(role -> role.getPermission().stream())
-                .map(Permission::getName)
-                .distinct()
-                .toList();
-        // Main office (STAFF, DIRECTOR) can always look around the branch it
-        // works in - MIDLAND or a customer's - so it gets every VIEW_*; its
-        // roles alone give it nothing to read in POS. STAFF in a customer's
-        // branch may only look: their own write permissions are dropped for
-        // this session. ROOT passes every check anyway.
+        List<String> permissions = permissionsFor(user);
         boolean viewOnly = branchAccess.isSupportViewOnly(user);
-        if (branchAccess.isMainOffice(user)) {
-            java.util.Set<String> merged = new java.util.LinkedHashSet<>(viewOnly ? List.of() : permissions);
-            permissionRepository.findAll().stream().map(Permission::getName)
-                    .filter(n -> n != null && n.startsWith("VIEW_"))
-                    .forEach(merged::add);
-            permissions = new java.util.ArrayList<>(merged);
-        }
-        // DIRECTOR (owner, 2026-11-17): everything inside POS - whatever the
-        // CEO role holds today, read from the DB, merged with its own. Never
-        // ROOT, never the ROOT-only permissions (MainOfficeRoles).
-        if (MainOfficeRoles.getsCeoPos(user)) {
-            Role ceo = roleRepository.findByCode("CEO");
-            if (ceo != null && ceo.getPermission() != null) {
-                java.util.Set<String> merged = new java.util.LinkedHashSet<>(permissions);
-                merged.addAll(MainOfficeRoles.ceoPosPermissions(
-                        ceo.getPermission().stream().map(Permission::getName).toList()));
-                permissions = new java.util.ArrayList<>(merged);
-            }
-        }
         String userUID = user.getUid();
 
 
@@ -103,6 +75,65 @@ public class JwtTokenUtil {
                 .setIssuedAt(new Date())
                 .signWith(SignatureAlgorithm.HS512, PRIVATE_KEY)
                 .compact();
+    }
+
+
+    /**
+     * What this user may do right now, read from their roles in the DB
+     * (owner, 2026-11-20). Used for the token at sign-in, by the filter on
+     * every request (a permission taken off a role stops working at once,
+     * not when the token runs out) and by /authentication/myAccess, which
+     * the website and the app read to decide which menus, tabs and buttons
+     * to show.
+     */
+    public List<String> permissionsFor(User user) {
+        List<Role> userRoles = user.getRoles() == null ? List.<Role>of() : user.getRoles();
+        boolean viewOnly = branchAccess.isSupportViewOnly(user);
+        List<String> permissions = userRoles.stream()
+                .filter(role -> role.getPermission() != null)
+                .flatMap(role -> role.getPermission().stream())
+                .map(Permission::getName)
+                .distinct()
+                .toList();
+        // Main office (STAFF, DIRECTOR) can always look around the branch it
+        // works in - MIDLAND or a customer's - so it gets every VIEW_*; its
+        // roles alone give it nothing to read in POS. STAFF in a customer's
+        // branch may only look: their own write permissions are dropped for
+        // this session. ROOT passes every check anyway.
+        if (branchAccess.isMainOffice(user)) {
+            // View only still sees the menus and tabs of their roles (never the buttons).
+            java.util.Set<String> merged = new java.util.LinkedHashSet<>(viewOnly
+                    ? permissions.stream().filter(n -> n != null && (n.startsWith("MENU_") || n.startsWith("TAB_"))).toList()
+                    : permissions);
+            viewNames().forEach(merged::add);
+            permissions = new java.util.ArrayList<>(merged);
+        }
+        // DIRECTOR (owner, 2026-11-17): everything inside POS - whatever the
+        // CEO role holds today, read from the DB, merged with its own. Never
+        // ROOT, never the ROOT-only permissions (MainOfficeRoles).
+        if (MainOfficeRoles.getsCeoPos(user)) {
+            Role ceo = roleRepository.findByCode("CEO");
+            if (ceo != null && ceo.getPermission() != null) {
+                java.util.Set<String> merged = new java.util.LinkedHashSet<>(permissions);
+                merged.addAll(MainOfficeRoles.ceoPosPermissions(
+                        ceo.getPermission().stream().map(Permission::getName).toList()));
+                permissions = new java.util.ArrayList<>(merged);
+            }
+        }
+        return permissions;
+    }
+
+    private volatile List<String> viewNames;
+    private volatile long viewNamesAt;
+
+    /** Every VIEW_* permission (main office reads everything), kept 5 minutes. */
+    private List<String> viewNames() {
+        if (viewNames == null || System.currentTimeMillis() - viewNamesAt > 300_000L) {
+            viewNames = permissionRepository.findAll().stream().map(Permission::getName)
+                    .filter(n -> n != null && n.startsWith("VIEW_")).toList();
+            viewNamesAt = System.currentTimeMillis();
+        }
+        return viewNames;
     }
 
     /** Token kinds besides a user's own login (which carries no "type"). */

@@ -29,4 +29,8 @@ public class Permission extends BaseEntity {
     @Column(name = "module")
     private String module;
 
+    /** What Settings > Role shows beside the tick (e.g. "Menyu: Ripoti"); the name when empty. */
+    @Column(name = "label")
+    private String label;
+
 }

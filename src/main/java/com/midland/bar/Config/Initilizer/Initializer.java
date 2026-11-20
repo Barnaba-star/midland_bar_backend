@@ -49,6 +49,7 @@ public class Initializer implements ApplicationRunner {
         seedPermissions();
         seedSuperRole();
         seedStandardRoles();
+        seedUiPermissions();
         // The branch first: the super user is put in it, and a user with no
         // branch cannot be issued a token - which meant a fresh install could
         // not log in at all, the one account it has having been created a
@@ -93,6 +94,61 @@ public class Initializer implements ApplicationRunner {
     }
 
 
+
+    /**
+     * What each role sees - menus, tabs and buttons (owner, 2026-11-20).
+     * seed/UiPermission.csv: name,group,module,label,roles. A permission is
+     * created once and handed to the roles listed (what they saw before), and
+     * after that never again: the owner ticks it on or off in Settings > Role
+     * and a restart leaves their choice alone. Only the label and group are
+     * kept up to date.
+     */
+    public void seedUiPermissions() {
+        log.info("************************Seed UI Permissions******************************");
+        List<Record> rows;
+        try (InputStream in = new ClassPathResource("seed/UiPermission.csv").getInputStream()) {
+            CsvParserSettings settings = new CsvParserSettings();
+            settings.setHeaderExtractionEnabled(true);
+            settings.setLineSeparatorDetectionEnabled(true);
+            rows = new CsvParser(settings).parseAllRecords(in);
+        } catch (IOException e) {
+            log.warn("No seed/UiPermission.csv: " + e.getMessage());
+            return;
+        }
+        for (Record row : rows) {
+            String name = row.getString("name");
+            if (name == null || name.isBlank() || name.startsWith("--")) continue;
+            name = name.trim();
+            Optional<Permission> found = permissionRepository.findByName(name);
+            if (found.isPresent()) {
+                Permission p = found.get();
+                boolean changed = false;
+                if (!java.util.Objects.equals(p.getLabel(), row.getString("label"))) { p.setLabel(row.getString("label")); changed = true; }
+                if (!java.util.Objects.equals(p.getGroup(), row.getString("group"))) { p.setGroup(row.getString("group")); changed = true; }
+                if (!java.util.Objects.equals(p.getModule(), row.getString("module"))) { p.setModule(row.getString("module")); changed = true; }
+                if (changed) permissionRepository.save(p);
+                continue;
+            }
+            Permission p = new Permission();
+            p.setName(name);
+            p.setGroup(row.getString("group"));
+            p.setModule(row.getString("module"));
+            p.setLabel(row.getString("label"));
+            p = permissionRepository.save(p);
+            String roles = row.getString("roles");
+            if (roles == null || roles.isBlank()) continue;
+            for (String code : roles.split("[ ;|]+")) {
+                if (code.isBlank()) continue;
+                Role role = roleRepository.findByCode(code.trim());
+                if (role == null) continue;
+                List<Permission> current = role.getPermission() == null ? new ArrayList<>() : new ArrayList<>(role.getPermission());
+                current.add(p);
+                role.setPermission(current);
+                roleRepository.save(role);
+            }
+            log.info("UI permission " + name + " given to " + roles);
+        }
+    }
 
     public void seedSuperRole() throws Exception{
         log.info("***************************Seed Supper Role*****************************");
