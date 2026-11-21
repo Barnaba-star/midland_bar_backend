@@ -395,6 +395,13 @@ public class BarController {
         return staffSellService.unlock(dto);
     }
 
+    /** Staff Sell keypad: forgot the code - a new one-time code + PIN, approved by a manager's login. */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('VIEW_SALES')")
+    @PostMapping("/staffSell/resetCode")
+    public Response<java.util.Map<String, Object>> resetStaffCode(@Valid @RequestBody com.midland.bar.Bar.Dto.StaffCodeResetDTO dto){
+        return staffSellService.resetCode(dto);
+    }
+
     /** Staff Sell: a staff member who forgot their PIN sets a new one, approved by a manager's login. */
     @PreAuthorize("@authChecker.hasPermissionOrRoot('VIEW_SALES')")
     @PostMapping("/staffSell/resetPin")

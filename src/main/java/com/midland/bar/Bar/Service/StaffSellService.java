@@ -469,6 +469,8 @@ public class StaffSellService {
         if (found.isEmpty())
             return new Response<>("Code ya mhudumu, username au neno la siri la meneja si sahihi");
         BarStaff staff = found.get();
+        // Signed in as a staff member: only their own PIN.
+        com.midland.bar.Config.Security.StaffSession.requireOwnStaff(staff.getUid());
         if (passwordEncoder.matches(newPin, staff.getPinHash()))
             return new Response<>("Hii ndiyo PIN yako ya zamani - chagua nyingine");
         staff.setPinHash(passwordEncoder.encode(newPin));
@@ -477,6 +479,31 @@ public class StaffSellService {
         barStaffRepository.save(staff);
         log.info("{} approved a new PIN for staff {} in branch {}", user.getUsername(), staff.getUid(), staff.getBranchUid());
         return new Response<>(Boolean.TRUE);
+    }
+
+    /**
+     * A staff member who forgot their CODE (so the PIN path cannot find them):
+     * picked by name at the till, a manager approving. The old code and PIN
+     * stop working; a one-time pair comes back to show once, and at their next
+     * sign-in they set their own (like a new staff member).
+     */
+    @org.springframework.transaction.annotation.Transactional
+    public Response<Map<String, Object>> resetCode(com.midland.bar.Bar.Dto.StaffCodeResetDTO dto) {
+        if (com.midland.bar.Config.Security.StaffSession.active())
+            return new Response<>("Meneja ndiye anayetoa code mpya");
+        Object ok = manager(dto.getUsername(), dto.getPassword(), "Username au neno la siri la meneja si sahihi");
+        if (!(ok instanceof User user))
+            return new Response<>((String) ok);
+        Response<BarStaff> issued = barServiceProvider.getObject().resetStaffAccess(dto.getStaffUid());
+        BarStaff staff = issued.getData();
+        if (staff == null)
+            return new Response<>(issued.getMessage() == null ? "Staff Not Found" : issued.getMessage());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("name", fullName(staff));
+        out.put("staffCode", staff.getStaffCode());
+        out.put("issuedPin", staff.getIssuedPin());
+        log.info("{} approved a new one-time code for staff {} at Staff Sell", user.getUsername(), staff.getUid());
+        return new Response<>(out);
     }
 
     /**

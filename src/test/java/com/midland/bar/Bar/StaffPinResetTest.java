@@ -99,4 +99,21 @@ class StaffPinResetTest {
         assertTrue(passwordEncoder.matches(issued.getIssuedPin(), after.getPinHash()));
         assertNull(after.getPinLockedUntil());
     }
+
+    @Test
+    void forgotCodeAtTheKeypadGivesAOneTimePairWithManagerApproval() {
+        com.midland.bar.Bar.Dto.StaffCodeResetDTO d = new com.midland.bar.Bar.Dto.StaffCodeResetDTO();
+        String oldCode = staff.getStaffCode();
+        d.setStaffUid(staff.getUid());
+        d.setUsername(LOGIN);
+        d.setPassword("wrong");
+        assertNull(staffSellService.resetCode(d).getData());
+        d.setPassword(MANAGER_PASSWORD);
+        var out = staffSellService.resetCode(d).getData();
+        assertNotNull(out);
+        assertNotEquals(oldCode, out.get("staffCode"));
+        BarStaff after = barStaffRepository.findById(staff.getUid()).orElseThrow();
+        assertTrue(after.getMustSetCode());
+        assertTrue(passwordEncoder.matches((String) out.get("issuedPin"), after.getPinHash()));
+    }
 }
