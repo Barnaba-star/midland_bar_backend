@@ -42,6 +42,9 @@ public class TenantEntity extends SupperEntity{
 
     @PrePersist
     public void prePersist() {
+        // No login (a customer's QR, owner 2026-11-21): a row already given its branch keeps it.
+        if (!LoggerUser.signedIn() && this.branchUid != null)
+            return;
         this.branchUid = Optional.ofNullable(LoggerUser.getBranchUID())
                 .orElse("MAIN_OFFICE");
     }

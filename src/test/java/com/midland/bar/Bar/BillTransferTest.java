@@ -45,6 +45,8 @@ class BillTransferTest {
     @Autowired StaffCommissionsRepository staffCommissionsRepository;
     @Autowired com.midland.bar.Bar.Service.WorkShiftService workShiftService;
     @Autowired com.midland.bar.Bar.Repository.BarStaffRepository barStaffRepository;
+    @Autowired com.midland.bar.Bar.Table.TableActionsService tableActions;
+    @Autowired com.midland.bar.Bar.Table.BillQrService billQrService;
 
     private BarStaff leaving;
     private BarStaff staying;
@@ -166,5 +168,29 @@ class BillTransferTest {
         assertTrue(names.stream().anyMatch(r -> staying.getUid().equals(r.get("uid"))), "a fellow waiter is listed");
         assertTrue(names.stream().noneMatch(r -> boss.getUid().equals(r.get("uid"))), "the main office is not");
         assertNull(barService.transferBill(to(boss)).getData(), "and cannot be handed a bill");
+    }
+
+    @Test
+    void theCustomerMovesTheirBillFromItsQrToAWaiterOnDuty() {
+        int earned = commissionOf(leaving);
+        openBill(staying); // on duty tonight
+        String token = billQrService.tokenOf(bill);
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        SecurityContextHolder.clearContext(); // the customer's phone: no login
+        try {
+            assertEquals("SAME_WAITER", tableActions.moveBill(token, leaving.getUid()).getMessage());
+            assertEquals("WAITER_NOT_ON_DUTY", tableActions.moveBill(token, "no-such-staff").getMessage());
+            var out = tableActions.moveBill(token, staying.getUid()).getData();
+            assertNotNull(out);
+            assertEquals("AK-2", out.get("code"));
+            assertEquals("TOO_SOON", tableActions.moveBill(token, leaving.getUid()).getMessage(), "one move per 2 minutes");
+        } finally {
+            SecurityContextHolder.getContext().setAuthentication(auth);
+        }
+        assertEquals(staying.getUid(), barStaffRepository.findById(staying.getUid()).map(BarStaff::getUid).orElseThrow());
+        assertEquals(0, commissionOf(leaving), "the commission left with the bill");
+        assertEquals(earned, commissionOf(staying));
+        assertTrue(barService.findBillTransfers("TODAY").getData().stream()
+                .anyMatch(t -> t.getBillUid().equals(bill.getUid()) && "Mteja (QR)".equals(t.getTransferredByName())));
     }
 }

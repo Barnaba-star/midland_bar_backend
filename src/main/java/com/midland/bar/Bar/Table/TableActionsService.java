@@ -64,6 +64,7 @@ public class TableActionsService {
     private final com.midland.bar.Uaa.Repository.UserRepository userRepository;
     private final com.midland.bar.Setting.Repository.BranchRepository branchRepository;
     private final com.midland.bar.Bar.Push.PushService pushService;
+    private final org.springframework.beans.factory.ObjectProvider<com.midland.bar.Bar.Service.BarService> barServiceProvider;
 
     /** A table by its QR token - or a bill by its own (the bill read as a table of its own). */
     private Optional<BarTable> table(String token) {
@@ -80,6 +81,50 @@ public class TableActionsService {
     }
 
     // ------------------------------------------------------------ customer side
+
+    /**
+     * A bill's own QR: the customer hands their unpaid bill to another waiter
+     * on duty (owner, 2026-11-21). Commission moves with it, as when staff do
+     * it; the new waiter is rung. Once every 2 minutes per bill.
+     */
+    public Response<Map<String, Object>> moveBill(String token, String toStaffUid) {
+        BarTable t = table(token).orElse(null);
+        if (t == null || !BillQrService.isBill(t))
+            return new Response<>("BILL_NOT_FOUND");
+        var bill = billOf(t);
+        if (bill == null || !"PENDING".equals(bill.getPaymentStatus()))
+            return new Response<>("BILL_PAID");
+        String to = toStaffUid == null ? "" : toStaffUid.trim();
+        if (to.isEmpty() || to.equals(bill.getStaffUid()))
+            return new Response<>("SAME_WAITER");
+        long now = System.currentTimeMillis();
+        Long last = billMoves.get(bill.getUid());
+        if (last != null && last > now - 120_000L)
+            return new Response<>("TOO_SOON");
+        boolean onDuty = tableService.waitersOnDuty(t.getBranchUid()).stream().anyMatch(w -> to.equals(w.get("uid")));
+        if (!onDuty)
+            return new Response<>("WAITER_NOT_ON_DUTY");
+        Response<com.midland.bar.Bar.Model.SalesOpened> res;
+        try {
+            res = barServiceProvider.getObject().transferBillByCustomer(t.getBranchUid(), bill.getUid(), to);
+        } catch (BusinessException e) {
+            return new Response<>("WAITER_BUSY");
+        }
+        var moved = res.getData();
+        if (moved == null)
+            return new Response<>(res.getMessage() != null && res.getMessage().contains("handover") ? "WAITER_BUSY" : "FAILED");
+        billMoves.put(bill.getUid(), now);
+        liveEvents.publish(t.getBranchUid(), TOPIC_CALLS);
+        pushService.ring(t.getBranchUid(), moved.getStaffUid(), moved.getUid(), "m" + moved.getUid() + now,
+                "Bill " + moved.getSalesCode() + " imehamishiwa kwako na mteja");
+        log.info("Customer moved bill {} to staff {} in branch {}", moved.getUid(), to, t.getBranchUid());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("code", moved.getSalesCode());
+        out.put("staffName", moved.getStaffName());
+        return new Response<>(out);
+    }
+
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> billMoves = new java.util.concurrent.ConcurrentHashMap<>();
 
     public Response<Map<String, Object>> call(String token, String rawKind) {
         return call(token, rawKind, null);

@@ -110,7 +110,7 @@ public class BarTableService {
      * those with a bill opened since yesterday in this branch - who is working
      * tonight, without a roster.
      */
-    private List<Map<String, Object>> waitersOnDuty(String branchUid) {
+    List<Map<String, Object>> waitersOnDuty(String branchUid) {
         List<String> uids = em.createQuery(
                         "SELECT DISTINCT s.staffUid FROM SalesOpened s WHERE s.branchUid = :branch"
                                 + " AND s.staffUid IS NOT NULL AND s.createdAt >= :from", String.class)

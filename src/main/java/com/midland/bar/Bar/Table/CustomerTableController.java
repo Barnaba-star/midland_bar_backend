@@ -30,6 +30,12 @@ public class CustomerTableController {
     }
 
     /** {kind, message, rating?, name?, phone?} - to the branch's CEO / manager. */
+    /** A bill's own QR: {staffUid} - hand the bill to another waiter on duty (owner, 2026-11-21). */
+    @PostMapping("/{token}/moveBill")
+    public Response<Map<String, Object>> moveBill(@PathVariable String token, @RequestBody Map<String, String> body) {
+        return actions.moveBill(token, body == null ? null : body.get("staffUid"));
+    }
+
     /** A bill's own window (its QR): the copy of that bill; ask=true tells its waiter. */
     @GetMapping("/{token}/myBill")
     public Response<Map<String, Object>> myBill(@PathVariable String token, @RequestParam(defaultValue = "false") boolean ask) {

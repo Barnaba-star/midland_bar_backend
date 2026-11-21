@@ -65,6 +65,12 @@ public class LoggerUser {
         return user.getRoles().stream().flatMap(role ->role.getPermission().stream().map(Permission::getName)).toList();
     }
 
+    /** A signed-in user (a login or a staff session) is behind this request. */
+    public static boolean signedIn() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.isAuthenticated() && authentication.getPrincipal() instanceof User;
+    }
+
     public static String getBranchUID() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !authentication.isAuthenticated()) {

@@ -1266,12 +1266,33 @@ public class BarService {
      */
     @Transactional
     public Response<SalesOpened> transferBill(com.midland.bar.Bar.Dto.BillTransferDTO dto) {
-        moneyLock.hold(com.midland.bar.Config.Security.LoggerUser.getBranchUIDOrMain()); // before any row lock - see MoneyLock
         String branchUID = LoggerUser.getBranchUIDOrMain();
+        String byName = com.midland.bar.Config.Security.StaffSession.active() ? null : CashUpService.nameOf(LoggerUser.getUser());
+        return transferBillIn(branchUID, dto, LoggerUser.getEmail(), byName, true);
+    }
+
+    /**
+     * The customer moves their own bill from its QR to another waiter on duty
+     * (owner, 2026-11-21) - no login: the branch is the bill's, "Mteja" did it.
+     */
+    @Transactional
+    public Response<SalesOpened> transferBillByCustomer(String branchUID, String billUid, String toStaffUid) {
+        com.midland.bar.Bar.Dto.BillTransferDTO dto = new com.midland.bar.Bar.Dto.BillTransferDTO();
+        dto.setBillUid(billUid);
+        dto.setToStaffUid(toStaffUid);
+        dto.setReason("Mteja amehamisha kwa QR ya bill");
+        return transferBillIn(branchUID, dto, "customer-qr", "Mteja (QR)", false);
+    }
+
+    /** byName null = the bill's own staff (a staff session giving its bill away). */
+    private Response<SalesOpened> transferBillIn(String branchUID, com.midland.bar.Bar.Dto.BillTransferDTO dto,
+                                                 String byEmail, String byName, boolean staffRules) {
+        moneyLock.hold(branchUID); // before any row lock - see MoneyLock
         SalesOpened bill = salesOpenedRepository.findForUpdate(dto.getBillUid(), branchUID).orElse(null);
         if (bill == null)
             return new Response<>("Open Sale Not Found");
-        com.midland.bar.Config.Security.StaffSession.requireOwnBill(bill);
+        if (staffRules)
+            com.midland.bar.Config.Security.StaffSession.requireOwnBill(bill);
         if (bill.getStaffUid() == null)
             return new Response<>("Only a staff member's bill can be handed over");
         if (!"PENDING".equals(bill.getPaymentStatus()) || "CANCELLED".equals(bill.getStatus()))
@@ -1341,6 +1362,7 @@ public class BarService {
 
         com.midland.bar.Bar.Model.BillTransfer record = new com.midland.bar.Bar.Model.BillTransfer();
         record.setBillUid(bill.getUid());
+        record.setBranchUid(branchUID);
         record.setOldSalesCode(oldCode);
         record.setNewSalesCode(bill.getSalesCode());
         record.setFromStaffUid(fromUid);
@@ -1351,11 +1373,11 @@ public class BarService {
         record.setCommission(moved);
         String reason = dto.getReason() == null ? "" : dto.getReason().trim();
         record.setReason(reason.isEmpty() ? null : (reason.length() > 300 ? reason.substring(0, 300) : reason));
-        record.setTransferredBy(LoggerUser.getEmail());
-        record.setTransferredByName(com.midland.bar.Config.Security.StaffSession.active() ? fromName : CashUpService.nameOf(LoggerUser.getUser()));
+        record.setTransferredBy(byEmail);
+        record.setTransferredByName(byName == null ? fromName : byName);
         record.setTransferredAt(java.time.LocalDateTime.now());
         billTransferRepository.save(record);
-        log.info(LoggerUser.getEmail() + " handed bill " + oldCode + " from staff " + fromUid + " to staff " + to.getUid() + " as " + bill.getSalesCode() + " (commission " + moved + ")");
+        log.info(byEmail + " handed bill " + oldCode + " from staff " + fromUid + " to staff " + to.getUid() + " as " + bill.getSalesCode() + " (commission " + moved + ")");
         return new Response<>(bill);
     }
 
