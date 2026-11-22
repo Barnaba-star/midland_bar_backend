@@ -61,21 +61,61 @@ public class StationReportService {
         }
         givenRows.sort(Comparator.comparingLong((Map<String, Object> r) -> (long) r.get("value")).reversed());
 
-        List<Map<String, Object>> stockRows = new ArrayList<>();
-        long units = 0, cost = 0, sell = 0;
-        for (BarServiceEntity s : barServiceRepository.findCountable(branch)) {
-            if (!stations.contains(OrderStation.forItem(s.getServiceName(), s.getCategory())))
+        // The store is the raw stock (owner, 2026-11-22): rice, flour, meat - not Wali or Pilau.
+        // A stock item belongs to the station whose dishes draw on it (recipe), or - drinks that
+        // are their own stock - to the station that pours it. Beside it: what it can still make.
+        List<BarServiceEntity> products = barServiceRepository.findActiveOfBranch(branch);
+        Map<String, List<Object[]>> uses = new HashMap<>(); // stock uid -> [dish name, units per sale, station]
+        for (BarServiceEntity d : products) {
+            if ("STOCK_ITEM".equals(d.getKind()) || d.getStockSourceUid() == null)
+                continue;
+            String st = OrderStation.forItem(d.getServiceName(), d.getCategory());
+            int per = d.getUnitsPerSale() == null || d.getUnitsPerSale() <= 0 ? 1 : d.getUnitsPerSale();
+            uses.computeIfAbsent(d.getStockSourceUid(), k -> new ArrayList<>()).add(new Object[]{d.getServiceName(), per, st});
+            for (Ingredients.Ingredient i : Ingredients.parse(d.getExtraIngredients()))
+                if (i.uid() != null && !i.uid().equals(d.getStockSourceUid()) && i.units() > 0)
+                    uses.computeIfAbsent(i.uid(), k -> new ArrayList<>()).add(new Object[]{d.getServiceName(), i.units(), st});
+        }
+        Map<String, Map<String, Object>> merged = new TreeMap<>(String.CASE_INSENSITIVE_ORDER); // same name = one line
+        for (BarServiceEntity s : products) {
+            if (!Boolean.TRUE.equals(s.getTrackStock()))
+                continue;
+            List<Object[]> used = uses.getOrDefault(s.getUid(), List.of());
+            boolean ours = used.isEmpty()
+                    ? stations.contains(OrderStation.forItem(s.getServiceName(), s.getCategory()))
+                    : used.stream().anyMatch(u -> stations.contains((String) u[2]));
+            if (!ours)
                 continue;
             int qty = s.getStockQuantity() == null ? 0 : s.getStockQuantity();
             int perPack = s.getUnitsPerPack() == null || s.getUnitsPerPack() <= 0 ? 1 : s.getUnitsPerPack();
             long c = s.getBuyingPrice() == null ? 0 : Math.round((double) qty * s.getBuyingPrice() / perPack);
-            long p = (long) qty * (s.getPrice() == null ? 0 : s.getPrice());
-            stockRows.add(row("name", s.getServiceName(), "qty", (long) qty, "costValue", c, "sellValue", p));
-            units += qty;
-            cost += c;
-            sell += p;
+            long p = used.isEmpty() ? (long) qty * (s.getPrice() == null ? 0 : s.getPrice()) : 0;
+            List<String> makes = new ArrayList<>();
+            for (Object[] u : used)
+                if (stations.contains((String) u[2]))
+                    makes.add(u[0] + " " + (qty > 0 ? qty / (int) u[1] : 0));
+            Map<String, Object> r = merged.get(s.getServiceName());
+            if (r == null) {
+                merged.put(s.getServiceName(), row("name", s.getServiceName(), "qty", (long) qty, "costValue", c, "sellValue", p,
+                        "canMake", String.join(" · ", makes)));
+            } else {
+                r.put("qty", (long) r.get("qty") + qty);
+                r.put("costValue", (long) r.get("costValue") + c);
+                r.put("sellValue", (long) r.get("sellValue") + p);
+                if (((String) r.get("canMake")).isEmpty())
+                    r.put("canMake", String.join(" · ", makes));
+            }
         }
-        stockRows.sort(Comparator.comparingLong((Map<String, Object> r) -> (long) r.get("sellValue")).reversed());
+        List<Map<String, Object>> stockRows = new ArrayList<>(merged.values());
+        long units = 0, cost = 0, sell = 0;
+        for (Map<String, Object> r : stockRows) {
+            units += (long) r.get("qty");
+            cost += (long) r.get("costValue");
+            sell += (long) r.get("sellValue");
+        }
+        // What is left first, by value; finished items at the end.
+        stockRows.sort(Comparator.comparing((Map<String, Object> r) -> (long) r.get("qty") <= 0)
+                .thenComparing(Comparator.comparingLong((Map<String, Object> r) -> (long) r.get("costValue")).reversed()));
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("stations", allowed);

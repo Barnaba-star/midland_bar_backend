@@ -157,6 +157,10 @@ public interface BarServiceRepository extends JpaRepository<BarServiceEntity, St
             @Param("kind") String kind
     );
 
+    /** Every product of the branch, services and stock items - to read recipes (which dish draws on which stock). */
+    @Query("SELECT s FROM BarServiceEntity s WHERE s.branchUid = :branchUID AND s.isActive = true")
+    java.util.List<BarServiceEntity> findActiveOfBranch(@Param("branchUID") String branchUID);
+
     /** Everything counted in the store - what a stock take goes through. */
     @Query("SELECT s FROM BarServiceEntity s WHERE s.branchUid = :branchUID AND s.isActive = true AND s.trackStock = true ORDER BY s.serviceName")
     java.util.List<BarServiceEntity> findCountable(@Param("branchUID") String branchUID);

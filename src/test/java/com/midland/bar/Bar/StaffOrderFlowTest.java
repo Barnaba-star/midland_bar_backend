@@ -254,7 +254,14 @@ class StaffOrderFlowTest {
         var mine = lines.stream().filter(l -> first.getLines().get(0).getServiceName().equals(l.get("name"))).findFirst().orElseThrow();
         assertEquals(1L, mine.get("qty"));
         assertEquals((long) unit, mine.get("value"));
-        assertNotNull(report.get("store"));
+        @SuppressWarnings("unchecked")
+        var store = (java.util.Map<String, Object>) report.get("store");
+        @SuppressWarnings("unchecked")
+        var stock = (List<java.util.Map<String, Object>>) store.get("lines");
+        String dish = first.getLines().get(0).getServiceName();
+        assertTrue(stock.stream().anyMatch(r -> String.valueOf(r.get("canMake")).contains(dish)),
+                "the raw stock the dish draws on is listed, with what it can still make");
+        assertTrue(stock.stream().noneMatch(r -> dish.equalsIgnoreCase(String.valueOf(r.get("name")))), "the dish itself is not store stock");
     }
 
     @Test
