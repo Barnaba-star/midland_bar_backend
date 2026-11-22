@@ -179,7 +179,8 @@ class BillTransferTest {
         SecurityContextHolder.clearContext(); // the customer's phone: no login
         try {
             assertEquals("SAME_WAITER", tableActions.moveBill(token, leaving.getUid()).getMessage());
-            assertEquals("WAITER_NOT_ON_DUTY", tableActions.moveBill(token, "no-such-staff").getMessage());
+            assertEquals("NOT_A_WAITER", tableActions.moveBill(token, "no-such-staff").getMessage());
+            assertTrue(tableActions.moveTargets(token).getData().stream().anyMatch(w -> staying.getUid().equals(w.get("uid"))), "the colleague is offered");
             var out = tableActions.moveBill(token, staying.getUid()).getData();
             assertNotNull(out);
             assertEquals("AK-2", out.get("code"));

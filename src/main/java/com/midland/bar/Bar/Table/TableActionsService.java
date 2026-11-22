@@ -90,29 +90,34 @@ public class TableActionsService {
     public Response<Map<String, Object>> moveBill(String token, String toStaffUid) {
         BarTable t = table(token).orElse(null);
         if (t == null || !BillQrService.isBill(t))
-            return new Response<>("BILL_NOT_FOUND");
+            return refuse(token, "BILL_NOT_FOUND");
         var bill = billOf(t);
         if (bill == null || !"PENDING".equals(bill.getPaymentStatus()))
-            return new Response<>("BILL_PAID");
+            return refuse(token, "BILL_PAID");
         String to = toStaffUid == null ? "" : toStaffUid.trim();
         if (to.isEmpty() || to.equals(bill.getStaffUid()))
-            return new Response<>("SAME_WAITER");
+            return refuse(token, "SAME_WAITER");
         long now = System.currentTimeMillis();
         Long last = billMoves.get(bill.getUid());
         if (last != null && last > now - 120_000L)
-            return new Response<>("TOO_SOON");
-        boolean onDuty = tableService.waitersOnDuty(t.getBranchUid()).stream().anyMatch(w -> to.equals(w.get("uid")));
-        if (!onDuty)
-            return new Response<>("WAITER_NOT_ON_DUTY");
+            return refuse(token, "TOO_SOON");
+        Map<String, Object> target = moveTargetsOf(t.getBranchUid(), bill.getStaffUid()).stream()
+                .filter(w -> to.equals(w.get("uid"))).findFirst().orElse(null);
+        if (target == null)
+            return refuse(token, "NOT_A_WAITER");
+        if (Boolean.TRUE.equals(target.get("busy")))
+            return refuse(token, "WAITER_BUSY");
         Response<com.midland.bar.Bar.Model.SalesOpened> res;
         try {
             res = barServiceProvider.getObject().transferBillByCustomer(t.getBranchUid(), bill.getUid(), to);
         } catch (BusinessException e) {
-            return new Response<>("WAITER_BUSY");
+            return refuse(token, "BILL_IN_HANDOVER");
         }
         var moved = res.getData();
-        if (moved == null)
-            return new Response<>(res.getMessage() != null && res.getMessage().contains("handover") ? "WAITER_BUSY" : "FAILED");
+        if (moved == null) {
+            log.info("Customer bill move refused by transfer: {}", res.getMessage());
+            return new Response<>("FAILED");
+        }
         billMoves.put(bill.getUid(), now);
         liveEvents.publish(t.getBranchUid(), TOPIC_CALLS);
         pushService.ring(t.getBranchUid(), moved.getStaffUid(), moved.getUid(), "m" + moved.getUid() + now,
@@ -122,6 +127,46 @@ public class TableActionsService {
         out.put("code", moved.getSalesCode());
         out.put("staffName", moved.getStaffName());
         return new Response<>(out);
+    }
+
+    private Response<Map<String, Object>> refuse(String token, String why) {
+        log.info("Customer bill move refused ({}) for token {}", why, token == null || token.length() < 4 ? token : token.substring(0, 4) + "…");
+        return new Response<>(why);
+    }
+
+    /** Who a bill's QR can move it to: the branch's waiters (not the main office), its own waiter left out. */
+    public Response<List<Map<String, Object>>> moveTargets(String token) {
+        BarTable t = table(token).orElse(null);
+        if (t == null || !BillQrService.isBill(t))
+            return new Response<>("BILL_NOT_FOUND");
+        var bill = billOf(t);
+        if (bill == null)
+            return new Response<>("BILL_NOT_FOUND");
+        return new Response<>(moveTargetsOf(t.getBranchUid(), bill.getStaffUid()));
+    }
+
+    private List<Map<String, Object>> moveTargetsOf(String branchUid, String exceptStaffUid) {
+        var all = barStaffRepository.findBarStaffList(branchUid);
+        Set<String> mainOffice = barServiceProvider.getObject().mainOfficeStaffUids(all, branchUid);
+        Map<String, String> photos = new HashMap<>();
+        tableService.waitersOnDuty(branchUid).forEach(w -> photos.put(String.valueOf(w.get("uid")), (String) w.get("photo")));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (var s : all) {
+            if (s.getUid().equals(exceptStaffUid) || mainOffice.contains(s.getUid()))
+                continue;
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("uid", s.getUid());
+            row.put("name", ((s.getFirstName() == null ? "" : s.getFirstName().trim()) + " "
+                    + (s.getLastName() == null ? "" : s.getLastName().trim())).trim());
+            row.put("photo", photos.get(s.getUid()));
+            row.put("onDuty", photos.containsKey(s.getUid()));
+            row.put("busy", salesOpenedRepository.handoverWaiting(s.getUid(), branchUid));
+            out.add(row);
+        }
+        // Those working tonight first, then by name.
+        out.sort(Comparator.comparing((Map<String, Object> r) -> !Boolean.TRUE.equals(r.get("onDuty")))
+                .thenComparing(r -> String.valueOf(r.get("name")).toUpperCase()));
+        return out;
     }
 
     private final java.util.concurrent.ConcurrentHashMap<String, Long> billMoves = new java.util.concurrent.ConcurrentHashMap<>();
