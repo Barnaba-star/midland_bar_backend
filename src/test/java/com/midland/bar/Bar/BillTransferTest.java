@@ -47,6 +47,7 @@ class BillTransferTest {
     @Autowired com.midland.bar.Bar.Repository.BarStaffRepository barStaffRepository;
     @Autowired com.midland.bar.Bar.Table.TableActionsService tableActions;
     @Autowired com.midland.bar.Bar.Table.BillQrService billQrService;
+    @Autowired com.midland.bar.Bar.Service.StationReportService stationReportService;
 
     private BarStaff leaving;
     private BarStaff staying;
@@ -193,5 +194,17 @@ class BillTransferTest {
         assertEquals(earned, commissionOf(staying));
         assertTrue(barService.findBillTransfers("TODAY").getData().stream()
                 .anyMatch(t -> t.getBillUid().equals(bill.getUid()) && "Mteja (QR)".equals(t.getTransferredByName())));
+    }
+
+    @Test
+    void aSaleStraightAtThePosShowsInTheStationReport() {
+        // setUp sold 2 at the POS (no station order): Ripoti counts it.
+        var report = stationReportService.report("TODAY", "ALL").getData();
+        @SuppressWarnings("unchecked")
+        var given = (java.util.Map<String, Object>) report.get("given");
+        @SuppressWarnings("unchecked")
+        var lines = (List<java.util.Map<String, Object>>) given.get("lines");
+        assertTrue(lines.stream().anyMatch(l -> ((Number) l.get("qty")).longValue() >= 2), "the POS sale is there");
+        assertTrue(((Number) given.get("orders")).intValue() >= 1, "on at least one bill");
     }
 }

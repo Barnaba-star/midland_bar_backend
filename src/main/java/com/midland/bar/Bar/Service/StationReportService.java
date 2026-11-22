@@ -1,10 +1,7 @@
 package com.midland.bar.Bar.Service;
 
 import com.midland.bar.Bar.Model.BarServiceEntity;
-import com.midland.bar.Bar.Model.StaffOrder;
-import com.midland.bar.Bar.Model.StaffOrderLine;
 import com.midland.bar.Bar.Repository.BarServiceRepository;
-import com.midland.bar.Bar.Repository.StaffOrderRepository;
 import com.midland.bar.Config.Security.LoggerUser;
 import com.midland.bar.Utils.Responses.Response;
 import lombok.RequiredArgsConstructor;
@@ -16,8 +13,8 @@ import java.util.*;
 
 /**
  * "Ripoti" in Oda za wahudumu (owner, 2026-11-22): what a station (the
- * counter, the kitchen...) has given out in a period - the orders it received,
- * item by item, and what they sell for - and what of its items is left in the
+ * counter, the kitchen...) has given out in a period - every sale of its items,
+ * through its orders or at the POS, item by item, and what they sold for - and what of its items is left in the
  * branch store with its value. There is one store per branch: a station's
  * share is the items that are made / poured there (OrderStation.forItem).
  * A COUNTER login sees the counter; wider roles pick a station (or all).
@@ -26,7 +23,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class StationReportService {
 
-    private final StaffOrderRepository staffOrderRepository;
+    private final com.midland.bar.Bar.Repository.BarSalesRepository barSalesRepository;
     private final BarServiceRepository barServiceRepository;
 
     @Transactional(readOnly = true)
@@ -42,22 +39,17 @@ public class StationReportService {
             stations.addAll(allowed);
 
         LocalDateTime[] range = ReportRange.of(filter);
+        // Everything sold of the station's items - through its orders or straight at the POS.
         Map<String, long[]> given = new TreeMap<>(String.CASE_INSENSITIVE_ORDER); // name -> [qty, value]
-        int orders = 0;
-        for (StaffOrder o : staffOrderRepository.findReceivedBetween(branch, range[0], range[1])) {
-            String st = o.getStation() == null ? OrderStation.COUNTER : o.getStation();
-            if (!stations.contains(st))
+        for (Object[] r : barSalesRepository.soldPerProduct(branch, range[0], range[1])) {
+            String name = r[0] == null ? "-" : r[0].toString();
+            if (!stations.contains(OrderStation.forItem(name, r[1] == null ? null : r[1].toString())))
                 continue;
-            orders++;
-            for (StaffOrderLine l : o.getLines()) {
-                int q = l.getQuantity() == null ? 0 : l.getQuantity();
-                long v = (long) q * (l.getUnitPrice() == null ? 0 : l.getUnitPrice());
-                int sign = l.getReturnOfSalesUid() == null ? 1 : -1; // brought back to the station
-                long[] row = given.computeIfAbsent(l.getServiceName() == null ? "-" : l.getServiceName(), k -> new long[2]);
-                row[0] += sign * q;
-                row[1] += sign * v;
-            }
+            long[] row = given.computeIfAbsent(name, k -> new long[2]);
+            row[0] += ((Number) r[2]).longValue();
+            row[1] += ((Number) r[3]).longValue();
         }
+        int orders = given.isEmpty() ? 0 : (int) barSalesRepository.billsSelling(branch, range[0], range[1], given.keySet());
         List<Map<String, Object>> givenRows = new ArrayList<>();
         long givenQty = 0, givenValue = 0;
         for (var e : given.entrySet()) {

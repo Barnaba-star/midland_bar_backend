@@ -117,6 +117,22 @@ public interface BarSalesRepository extends JpaRepository<BarSales, String> {
                               @org.springframework.data.repository.query.Param("serviceUid") String serviceUid);
 
     /** A bill's sold lines, oldest first - for spreading a discount. */
+    /** Every item sold in a period, summed per product: name, category, qty, Tsh, bills - a station's Ripoti (owner, 2026-11-22). */
+    @Query("SELECT ss.serviceName, ss.category, SUM(COALESCE(s.quantity, 0)), SUM(COALESCE(s.lineTotal, COALESCE(s.unitPrice, ss.price, 0) * COALESCE(s.quantity, 0))), COUNT(DISTINCT s.salesOpened.uid) "
+            + "FROM BarSales s JOIN s.barServiceEntity ss WHERE s.branchUid = :branchUID AND s.isActive = true "
+            + "AND s.soldAt >= :from AND s.soldAt < :to GROUP BY ss.serviceName, ss.category")
+    java.util.List<Object[]> soldPerProduct(@org.springframework.data.repository.query.Param("branchUID") String branchUID,
+                                            @org.springframework.data.repository.query.Param("from") java.time.LocalDateTime from,
+                                            @org.springframework.data.repository.query.Param("to") java.time.LocalDateTime to);
+
+    /** How many bills had at least one of these products sold on them in a period. */
+    @Query("SELECT COUNT(DISTINCT s.salesOpened.uid) FROM BarSales s JOIN s.barServiceEntity ss WHERE s.branchUid = :branchUID AND s.isActive = true "
+            + "AND s.soldAt >= :from AND s.soldAt < :to AND ss.serviceName IN :names")
+    long billsSelling(@org.springframework.data.repository.query.Param("branchUID") String branchUID,
+                      @org.springframework.data.repository.query.Param("from") java.time.LocalDateTime from,
+                      @org.springframework.data.repository.query.Param("to") java.time.LocalDateTime to,
+                      @org.springframework.data.repository.query.Param("names") java.util.Collection<String> names);
+
     @Query("SELECT b FROM BarSales b WHERE b.salesOpened.uid = :billUid ORDER BY b.soldAt")
     java.util.List<BarSales> findLinesOfBill(@org.springframework.data.repository.query.Param("billUid") String billUid);
 }

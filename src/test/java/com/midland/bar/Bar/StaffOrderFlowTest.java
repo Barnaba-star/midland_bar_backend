@@ -245,7 +245,7 @@ class StaffOrderFlowTest {
         assertTrue(beefOnHand() > afterSale, "the 2 go back to the store");
         assertEquals(1, barSalesRepository.findById(sold.getUid()).orElseThrow().getQuantity());
 
-        // Ripoti: 3 given out, 2 brought back = 1 out, worth one unit; the store side is counted.
+        // Ripoti: 3 sold, 2 brought back = 1 sold, worth one unit; the store side is counted.
         var report = stationReportService.report("TODAY", "ALL").getData();
         @SuppressWarnings("unchecked")
         var given = (java.util.Map<String, Object>) report.get("given");
