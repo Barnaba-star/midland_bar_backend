@@ -46,6 +46,7 @@ class StaffOrderFlowTest {
     @Autowired BarServiceRepository barServiceRepository;
     @Autowired BarSalesRepository barSalesRepository;
     @Autowired com.midland.bar.Bar.Service.WorkShiftService workShiftService;
+    @Autowired com.midland.bar.Bar.Service.StationReportService stationReportService;
 
     private BarStaff staff;
     private SalesOpened bill;
@@ -243,6 +244,17 @@ class StaffOrderFlowTest {
         assertEquals(unit, billTotal(), "3 - 2 = 1");
         assertTrue(beefOnHand() > afterSale, "the 2 go back to the store");
         assertEquals(1, barSalesRepository.findById(sold.getUid()).orElseThrow().getQuantity());
+
+        // Ripoti: 3 given out, 2 brought back = 1 out, worth one unit; the store side is counted.
+        var report = stationReportService.report("TODAY", "ALL").getData();
+        @SuppressWarnings("unchecked")
+        var given = (java.util.Map<String, Object>) report.get("given");
+        @SuppressWarnings("unchecked")
+        var lines = (List<java.util.Map<String, Object>>) given.get("lines");
+        var mine = lines.stream().filter(l -> first.getLines().get(0).getServiceName().equals(l.get("name"))).findFirst().orElseThrow();
+        assertEquals(1L, mine.get("qty"));
+        assertEquals((long) unit, mine.get("value"));
+        assertNotNull(report.get("store"));
     }
 
     @Test

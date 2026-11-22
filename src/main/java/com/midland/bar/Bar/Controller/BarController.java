@@ -40,6 +40,7 @@ public class BarController {
     private final com.midland.bar.Bar.Service.StaffSellService staffSellService;
     private final com.midland.bar.Bar.Live.LiveEvents liveEvents;
     private final com.midland.bar.Bar.Service.StaffOrderService staffOrderService;
+    private final com.midland.bar.Bar.Service.StationReportService stationReportService;
     private final UserService userService;
 
     /***
@@ -360,6 +361,13 @@ public class BarController {
     }
 
     /** Supervisor: orders waiting to be received, oldest first. */
+    /** Oda za wahudumu > Ripoti: what the station gave out in a period and what of its items is left in the store (owner, 2026-11-22). */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('RECEIVE_ORDERS') or @authChecker.hasPermissionOrRoot('VIEW_ORDERS')")
+    @GetMapping("/staffOrders/report/{filter}")
+    public Response<java.util.Map<String, Object>> stationReport(@PathVariable String filter, @RequestParam(required = false) String station){
+        return stationReportService.report(filter, station);
+    }
+
     // VIEW_ORDERS: the main office (every VIEW_*) looks at the queue without deciding.
     @PreAuthorize("@authChecker.hasPermissionOrRoot('RECEIVE_ORDERS') or @authChecker.hasPermissionOrRoot('VIEW_ORDERS')")
     @GetMapping("/staffOrders/pending")

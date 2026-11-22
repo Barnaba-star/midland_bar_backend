@@ -36,6 +36,10 @@ public interface StaffOrderRepository extends JpaRepository<StaffOrder, String> 
     List<StaffOrder> findAllOnBill(@Param("billUid") String billUid, @Param("branchUID") String branchUID);
 
     /** What the supervisor still has to decide, oldest first. */
+    /** Orders a station received in a period - its "Ripoti" (owner, 2026-11-22). */
+    @Query("SELECT DISTINCT o FROM StaffOrder o LEFT JOIN FETCH o.lines WHERE o.branchUid = :branchUID AND o.status = 'RECEIVED' AND o.decidedAt >= :from AND o.decidedAt < :to")
+    List<StaffOrder> findReceivedBetween(@Param("branchUID") String branchUID, @Param("from") java.time.LocalDateTime from, @Param("to") java.time.LocalDateTime to);
+
     @Query("SELECT DISTINCT o FROM StaffOrder o WHERE o.branchUid = :branchUID AND o.status = 'SENT' ORDER BY o.sentAt")
     List<StaffOrder> findPending(@Param("branchUID") String branchUID);
 
