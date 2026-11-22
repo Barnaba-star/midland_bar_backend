@@ -18,7 +18,7 @@ public interface InsightRepository extends JpaRepository<BarSales, String> {
      */
     @Query("SELECT s.uid, s.serviceName, s.serviceCode, s.category, " +
            "SUM(COALESCE(b.quantity, 1)), SUM(COALESCE(b.lineTotal, 0)), " +
-           "SUM(CASE WHEN b.unitCost IS NULL THEN 0 ELSE b.unitCost * COALESCE(b.quantity, 1) END), " +
+           "SUM(CASE WHEN b.unitCost IS NULL THEN 0 ELSE COALESCE(b.lineCost, b.unitCost * COALESCE(b.quantity, 1)) END), " +
            "SUM(CASE WHEN b.unitCost IS NULL THEN 1 ELSE 0 END) " +
            "FROM BarSales b JOIN b.barServiceEntity s " +
            "WHERE b.branchUid = :branchUID AND b.isActive = true AND b.createdAt >= :from AND b.createdAt < :to " +

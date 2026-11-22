@@ -1142,6 +1142,10 @@ public class BarService {
             int perPack = costRow.getUnitsPerPack() == null || costRow.getUnitsPerPack() < 1 ? 1 : costRow.getUnitsPerPack();
             int unitCost = costRow.getBuyingPrice() == null ? 0
                     : Math.round((float) costRow.getBuyingPrice() * perSale / perPack);
+            // The whole line's cost, rounded once: 6 Castle at 40,000 a crate of 24 cost
+            // 10,000, not 6 x 1,667 = 10,002 (owner, 2026-11-22).
+            long lineCost = costRow.getBuyingPrice() == null ? 0
+                    : Math.round((double) costRow.getBuyingPrice() * perSale * quantity / perPack);
 
             BarSales line = new BarSales();
             // The other stock items it is made from: out of the store too, and
@@ -1159,6 +1163,7 @@ public class BarService {
                     int itemPack = item.getUnitsPerPack() == null || item.getUnitsPerPack() < 1 ? 1 : item.getUnitsPerPack();
                     int oneCost = item.getBuyingPrice() == null ? 0 : Math.round((float) item.getBuyingPrice() * Math.max(1, in.units()) / itemPack);
                     unitCost += oneCost;
+                    lineCost += (long) oneCost * quantity;
                     BarSaleStock taken = new BarSaleStock();
                     taken.setBarSalesUid(line.getUid());
                     taken.setStockItemUid(item.getUid());
@@ -1182,6 +1187,7 @@ public class BarService {
             line.setPriceRuleName(priced.ruleName());
             line.setFreeUnits(priced.freeUnits() > 0 ? priced.freeUnits() : null);
             line.setUnitCost(unitCost);
+            line.setLineCost((int) lineCost);
             line.setStockItemUid(storeRow == null ? null : storeRow.getUid());
             line.setStockUnits(storeRow == null ? null : stockUnits);
             line.setSoldBy(soldBy);
@@ -1534,6 +1540,8 @@ public class BarService {
             barSalesRepository.delete(line);
         } else {
             barReportsRepository.saveAll(reports);
+            if (line.getLineCost() != null)
+                line.setLineCost((int) Math.round((double) line.getLineCost() * (lineQty - qty) / lineQty));
             line.setQuantity(lineQty - qty);
             line.setLineTotal((line.getLineTotal() == null ? unitPrice * lineQty : line.getLineTotal()) - amount);
             if (line.getStockUnits() != null)

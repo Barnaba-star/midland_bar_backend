@@ -42,7 +42,7 @@ public interface StockReceiptRepository extends JpaRepository<StockReceipt, Stri
                   (SELECT COALESCE(SUM(COALESCE(b.lineTotal, COALESCE(b.unitPrice, s.price) * COALESCE(b.quantity, 1))), 0) FROM BarSales b
                     WHERE (b.stockItemUid = s.uid OR (b.stockItemUid IS NULL AND b.barServiceEntity = s))
                       AND b.createdAt >= :fromDate AND b.createdAt <= :toDate) AS soldValue,
-                  (SELECT COALESCE(SUM(COALESCE(b.unitCost, 0) * COALESCE(b.quantity, 1)), 0) FROM BarSales b
+                  (SELECT COALESCE(SUM(COALESCE(b.lineCost, COALESCE(b.unitCost, 0) * COALESCE(b.quantity, 1))), 0) FROM BarSales b
                     WHERE (b.stockItemUid = s.uid OR (b.stockItemUid IS NULL AND b.barServiceEntity = s))
                       AND b.createdAt >= :fromDate AND b.createdAt <= :toDate)
                   + (SELECT COALESCE(SUM(x.cost), 0) FROM BarSaleStock x

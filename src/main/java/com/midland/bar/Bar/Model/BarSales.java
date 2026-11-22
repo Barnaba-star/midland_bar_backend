@@ -65,6 +65,10 @@ public class BarSales extends TenantEntity {
     @Column(name = "unit_cost")
     private Integer unitCost;
 
+    /** Cost of the whole line, rounded once (unitCost x quantity drifts by a shilling or two). Null on lines sold before 2026-11-22. */
+    @Column(name = "line_cost")
+    private Integer lineCost;
+
     /**
      * The store row the line's units came out of - the service itself
      * (Castle Lite), the stock item it is made from (beef, for a mshikaki),
