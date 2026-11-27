@@ -163,6 +163,12 @@ public class PriceRuleService {
         return new ResponseList<>(ruleRepository.findInBranch(LoggerUser.getBranchUIDOrMain()));
     }
 
+    /** Running now in a branch - for Burudani TV, which has no login. */
+    public java.util.List<PriceRule> runningIn(String branchUid) {
+        LocalDateTime now = LocalDateTime.now();
+        return ruleRepository.enabledInBranch(branchUid).stream().filter(r -> runs(r, now)).toList();
+    }
+
     /** The rules running now - shown at the till so the cashier knows. */
     public ResponseList<PriceRule> runningNow() {
         LocalDateTime now = LocalDateTime.now();
