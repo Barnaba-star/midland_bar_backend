@@ -67,6 +67,36 @@ public class TableActionsService {
     private final org.springframework.beans.factory.ObjectProvider<com.midland.bar.Bar.Service.BarService> barServiceProvider;
 
     /** A table by its QR token - or a bill by its own (the bill read as a table of its own). */
+    /**
+     * Burudani (owner, 2026-11-28): the quiz winner shows with the tables'
+     * calls (full alarm on POS, Staff Sell, Orders) and rings the bill's
+     * waiter - so whoever is at work calls them for the prize.
+     */
+    public void announceWinner(String playerKey, String note) {
+        var bill = playerKey != null && playerKey.startsWith("B:")
+                ? salesOpenedRepository.findById(playerKey.substring(2)).orElse(null) : null;
+        BarTable table = bill == null && playerKey != null ? tableRepository.findById(playerKey).orElse(null) : null;
+        String branch = bill != null ? bill.getBranchUid() : table != null ? table.getBranchUid() : null;
+        if (branch == null) return;
+        TableCall c = new TableCall();
+        c.setBranchUid(branch);
+        c.setTableUid(playerKey);
+        String where = bill != null ? (bill.getTableName() != null ? bill.getTableName() + " · " : "") + bill.getSalesCode() : table.getName();
+        c.setTableName(where.length() > 40 ? where.substring(0, 40) : where);
+        c.setKind(TableCall.WIN);
+        c.setNote(note.length() > 300 ? note.substring(0, 300) : note);
+        c.setCalledAt(LocalDateTime.now());
+        if (bill != null) {
+            c.setBillUid(bill.getUid());
+            c.setBillCode(bill.getSalesCode());
+            c.setStaffUid(bill.getStaffUid());
+            c.setStaffName(bill.getStaffName());
+        }
+        callRepository.save(c);
+        liveEvents.publish(branch, TOPIC_CALLS);
+        pushService.ring(branch, c.getStaffUid(), c.getBillUid(), "c" + c.getUid(), "🏆 " + where + ": " + c.getNote());
+    }
+
     /** A table's or a bill's QR token - for other windows on it (Burudani, owner 2026-11-28). */
     public Optional<BarTable> resolve(String token) {
         return table(token);

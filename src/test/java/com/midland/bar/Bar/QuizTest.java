@@ -29,6 +29,7 @@ import static org.mockito.Mockito.when;
 class QuizTest {
     @Autowired QuizService quiz;
     @Autowired BarTableService tables;
+    @Autowired com.midland.bar.Bar.Table.TableActionsService calls;
     @Autowired UserRepository userRepository;
     @MockBean OpenTriviaService trivia;
 
@@ -83,5 +84,12 @@ class QuizTest {
         assertTrue((Integer) board.get(0).get("points") >= 10);
         assertFalse(board.get(0).containsKey("key"));
         assertEquals("Juma", ((Map<String, Object>) quiz.tv(two.get(0).getBranchUid()).get("game")).get("winnerName"));
+        // The winner shows with the tables' calls, for whoever is at work to call them.
+        var win = calls.openCalls().getData().stream().filter(c -> "WIN".equals(c.getKind())).toList();
+        assertEquals(1, win.size());
+        assertTrue(win.get(0).getNote().contains("Juma") && win.get(0).getNote().contains("Bia 1"));
+        assertEquals(two.get(0).getName(), win.get(0).getTableName());
+        List<Map<String, Object>> qs = (List<Map<String, Object>>) done.get("questions");
+        assertEquals(List.of("Juma (" + two.get(0).getName() + ")"), qs.get(0).get("winners"));
     }
 }

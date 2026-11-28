@@ -31,6 +31,8 @@ public class TableCall extends TenantEntity {
      * (owner, 2026-11-10): the waiter is told what, to take it to the customer.
      */
     public static final String ORDER = "ORDER";
+    /** Burudani: a customer won Chemsha Bongo (owner, 2026-11-28) - call them for the prize. */
+    public static final String WIN = "WIN";
 
     @Column(name = "table_uid", length = 64, nullable = false)
     private String tableUid;

@@ -154,11 +154,17 @@ public class QuizService {
         g.setStatus(QuizGame.ENDED);
         g.setEndedAt(LocalDateTime.now());
         List<Map<String, Object>> board = leaders(g);
-        if (!board.isEmpty() && ((Integer) board.get(0).get("points")) > 0) {
+        boolean won = !board.isEmpty() && ((Integer) board.get(0).get("points")) > 0;
+        if (won) {
             g.setWinnerName((String) board.get(0).get("name"));
             g.setWinnerTable((String) board.get(0).get("table"));
         }
-        return new Response<>(detailOf(games.save(g)));
+        g = games.save(g);
+        // Whoever is at work sees it with the tables' calls (full alarm) and calls them (owner, 2026-11-28).
+        if (won)
+            tables.announceWinner((String) board.get(0).get("key"), g.getWinnerName() + " ameshinda " + g.getTitle()
+                    + " (" + board.get(0).get("points") + " pt)" + (g.getPrize() != null ? " - zawadi: " + g.getPrize() : "") + " - mwite");
+        return new Response<>(detailOf(g));
     }
 
     @Transactional
@@ -222,6 +228,8 @@ public class QuizService {
             list.sort(Comparator.comparing(r -> (Double) (r.get("seconds") == null ? 999.0 : r.get("seconds"))));
             m.put("counts", counts);
             m.put("answers", list);
+            m.put("winners", list.stream().filter(r -> Boolean.TRUE.equals(r.get("correct")))
+                    .map(r -> r.get("name") + " (" + r.get("table") + ")").toList());
             qOut.add(m);
         }
         out.put("questions", qOut);
