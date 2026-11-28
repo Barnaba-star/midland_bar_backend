@@ -76,6 +76,13 @@ public class QuizController {
         return service.saveQuestion(uid, qUid, body);
     }
 
+    /** The same for the app, whose client has no DELETE. */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('SAVE_SERVICE')")
+    @PostMapping("/{uid}/questions/{qUid}/delete")
+    public Response<Map<String, Object>> deleteQuestionPost(@PathVariable String uid, @PathVariable String qUid) {
+        return service.deleteQuestion(uid, qUid);
+    }
+
     @PreAuthorize("@authChecker.hasPermissionOrRoot('SAVE_SERVICE')")
     @DeleteMapping("/{uid}/questions/{qUid}")
     public Response<Map<String, Object>> deleteQuestion(@PathVariable String uid, @PathVariable String qUid) {
