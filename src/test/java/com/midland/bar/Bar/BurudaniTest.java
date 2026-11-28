@@ -49,7 +49,7 @@ class BurudaniTest {
 
         Map<String, Object> tv = service.tv(token.toLowerCase()).getData();
         assertEquals("Karibu Baronix!", tv.get("message"));
-        assertEquals("NO_KEY", ((Map<?, ?>) tv.get("football")).get("error"));
+        assertEquals(false, ((Map<?, ?>) tv.get("football")).get("enabled"), "no football without a key");
         assertNotNull(tv.get("offers"));
 
         Map<String, Object> withKey = service.save(Map.of("footballKey", "abcdef123456")).getData();

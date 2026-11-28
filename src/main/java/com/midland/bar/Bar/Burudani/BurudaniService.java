@@ -142,7 +142,8 @@ public class BurudaniService {
         out.put("message", s.getMessage());
 
         Map<String, Object> ball = new LinkedHashMap<>();
-        boolean on = !Boolean.FALSE.equals(s.getShowFootball());
+        // Football only with the bar's own key (owner, 2026-11-28: the leagues were taken off the screens).
+        boolean on = !Boolean.FALSE.equals(s.getShowFootball()) && s.getFootballKey() != null;
         ball.put("enabled", on);
         if (on && s.getFootballKey() == null) {
             ball.put("error", "NO_KEY");

@@ -48,6 +48,7 @@ public class QuizService {
     private final QuizPlayerRepository players;
     private final QuizAnswerRepository answers;
     private final OpenTriviaService trivia;
+    private final MyMemoryTranslator translator;
     private final TableActionsService tables;
 
     // ================================================================ owner
@@ -65,29 +66,56 @@ public class QuizService {
         return new Response<>(Map.of("categories", list));
     }
 
-    /** {title, prize, amount 3..20, category?, difficulty?, seconds 10..120}. */
+    /**
+     * {title, prize, source API|MINE, amount 3..20 (API), category?, difficulty?,
+     * lang sw|en, options 2..15, seconds 5..300}. MINE starts empty - the owner
+     * writes the questions (Kiswahili, up to 15 answers each).
+     */
     @Transactional
     public Response<Map<String, Object>> create(Map<String, Object> b) {
         String title = text(b.get("title"), 80);
+        boolean mine = "MINE".equalsIgnoreCase(String.valueOf(b.get("source")));
         int amount = num(b.get("amount"), 10);
         int seconds = num(b.get("seconds"), 30);
-        if (amount < 3 || amount > 20)
+        int optionCount = num(b.get("options"), 4);
+        boolean swahili = !"en".equalsIgnoreCase(String.valueOf(b.get("lang")));
+        if (!mine && (amount < 3 || amount > 20))
             return new Response<>("Idadi ya maswali iwe kati ya 3 na 20");
-        if (seconds < 10 || seconds > 120)
-            return new Response<>("Sekunde za kujibu ziwe kati ya 10 na 120");
+        if (seconds < 5 || seconds > 300)
+            return new Response<>("Muda wa kila swali uwe kati ya sekunde 5 na 300");
+        if (optionCount < 2 || optionCount > 15)
+            return new Response<>("Majibu ya kuchagua yawe kati ya 2 na 15");
         Integer category = b.get("category") == null || b.get("category").toString().isBlank() ? null : num(b.get("category"), 0);
         if (category != null && !CATEGORIES.containsKey(category))
             return new Response<>("Kundi la maswali halijulikani");
         String difficulty = b.get("difficulty") == null ? null : b.get("difficulty").toString().toLowerCase();
         if (difficulty != null && !List.of("easy", "medium", "hard").contains(difficulty)) difficulty = null;
-        List<OpenTriviaService.Q> got;
-        try {
-            got = trivia.fetch(amount, category, difficulty);
-        } catch (IllegalStateException e) {
-            return new Response<>(e.getMessage());
-        } catch (Exception e) {
-            log.warn("Open Trivia DB failed: {}", e.getMessage());
-            return new Response<>("Haikufikia huduma ya maswali (Open Trivia DB) - angalia internet, jaribu tena");
+
+        List<OpenTriviaService.Q> made = new ArrayList<>();
+        String note = null;
+        if (!mine) {
+            List<OpenTriviaService.Q> got;
+            try {
+                // More than 4 answers: other questions' answers of the same kind are the extra wrong ones.
+                int ask = optionCount > 4 ? Math.min(50, Math.max(amount * 3, amount + 15)) : amount;
+                try {
+                    got = trivia.fetch(ask, category, difficulty);
+                } catch (IllegalStateException few) {
+                    if (ask == amount) throw few;
+                    got = trivia.fetch(amount, category, difficulty);
+                }
+            } catch (IllegalStateException e) {
+                return new Response<>(e.getMessage());
+            } catch (Exception e) {
+                log.warn("Open Trivia DB failed: {}", e.getMessage());
+                return new Response<>("Haikufikia huduma ya maswali (Open Trivia DB) - angalia internet, jaribu tena");
+            }
+            made = withOptions(got.subList(0, Math.min(amount, got.size())), got, optionCount);
+            if (swahili) {
+                List<OpenTriviaService.Q> sw = translate(made);
+                if (sw == null) note = "Tafsiri ya Kiswahili imeshindikana leo (huduma ya bure imejaa) - maswali yako kwa Kiingereza; unaweza kuyahariri";
+                else made = sw;
+            }
         }
         String branch = LoggerUser.getBranchUIDOrMain();
         QuizGame g = new QuizGame();
@@ -95,13 +123,13 @@ public class QuizService {
         g.setTitle(title == null ? "Chemsha Bongo" : title);
         g.setPrize(text(b.get("prize"), 120));
         g.setSeconds(seconds);
-        g.setQuestionCount(got.size());
-        g.setCategoryName(category == null ? "Mchanganyiko" : CATEGORIES.get(category));
+        g.setQuestionCount(made.size());
+        g.setCategoryName(mine ? "Maswali yangu" : category == null ? "Mchanganyiko" : CATEGORIES.get(category));
         g.setDifficulty(difficulty);
         g.setMadeAt(LocalDateTime.now());
         g = games.save(g);
         int i = 0;
-        for (OpenTriviaService.Q q : got) {
+        for (OpenTriviaService.Q q : made) {
             QuizQuestion row = new QuizQuestion();
             row.setBranchUid(branch);
             row.setGameUid(g.getUid());
@@ -117,7 +145,125 @@ public class QuizService {
             row.setDifficulty(q.difficulty());
             questions.save(row);
         }
-        return new Response<>(detailOf(g));
+        Map<String, Object> out = detailOf(g);
+        if (note != null) out.put("note", note);
+        return new Response<>(out);
+    }
+
+    /** [n] answers per question: its own, cut or topped up with other questions' answers. */
+    static List<OpenTriviaService.Q> withOptions(List<OpenTriviaService.Q> chosen, List<OpenTriviaService.Q> pool, int n) {
+        List<String> spare = new ArrayList<>();
+        for (OpenTriviaService.Q p : pool)
+            for (String o : p.options()) if (!spare.contains(o)) spare.add(o);
+        List<OpenTriviaService.Q> out = new ArrayList<>();
+        Random rnd = new Random();
+        for (OpenTriviaService.Q q : chosen) {
+            String right = q.options().get(q.correct());
+            List<String> wrong = new ArrayList<>();
+            for (String o : q.options()) if (!o.equals(right)) wrong.add(o);
+            Collections.shuffle(wrong, rnd);
+            while (wrong.size() > n - 1) wrong.remove(wrong.size() - 1);
+            List<String> extra = new ArrayList<>(spare);
+            Collections.shuffle(extra, rnd);
+            for (String o : extra) {
+                if (wrong.size() >= n - 1) break;
+                if (!o.equalsIgnoreCase(right) && wrong.stream().noneMatch(o::equalsIgnoreCase)) wrong.add(o);
+            }
+            List<String> all = new ArrayList<>(wrong);
+            all.add(right);
+            Collections.shuffle(all, rnd);
+            out.add(new OpenTriviaService.Q(q.text(), all, all.indexOf(right), q.category(), q.difficulty()));
+        }
+        return out;
+    }
+
+    /** Every question and answer in Kiswahili, or null when the free service refused. */
+    private List<OpenTriviaService.Q> translate(List<OpenTriviaService.Q> qs) {
+        List<String> flat = new ArrayList<>();
+        for (OpenTriviaService.Q q : qs) {
+            flat.add(q.text());
+            flat.addAll(q.options());
+        }
+        List<String> sw = translator.toSwahili(flat);
+        if (sw == null) return null;
+        List<OpenTriviaService.Q> out = new ArrayList<>();
+        int k = 0;
+        for (OpenTriviaService.Q q : qs) {
+            String text = sw.get(k++);
+            List<String> opts = new ArrayList<>();
+            for (int i = 0; i < q.options().size(); i++) opts.add(sw.get(k++));
+            // Two answers translated the same: keep the English for the second, the choice must stay clear.
+            for (int i = 0; i < opts.size(); i++)
+                for (int j = 0; j < i; j++)
+                    if (opts.get(i).equalsIgnoreCase(opts.get(j))) opts.set(i, q.options().get(i));
+            out.add(new OpenTriviaService.Q(text, opts, q.correct(), q.category(), q.difficulty()));
+        }
+        return out;
+    }
+
+    /**
+     * Add (qUid null) or change a question while the game has not started:
+     * {text, options: [2..15], correct}. The owner's own questions, or a fix to a translation.
+     */
+    @Transactional
+    @SuppressWarnings("unchecked")
+    public Response<Map<String, Object>> saveQuestion(String gameUid, String qUid, Map<String, Object> b) {
+        QuizGame g = mine(gameUid);
+        if (g == null) return new Response<>("Mchezo haupo");
+        if (!QuizGame.READY.equals(g.getStatus())) return new Response<>("Maswali yanabadilishwa kabla ya kuanza mchezo tu");
+        String text = text(b.get("text"), 1000);
+        if (text == null) return new Response<>("Andika swali");
+        List<String> opts = new ArrayList<>();
+        if (b.get("options") instanceof List<?> l)
+            for (Object o : l) {
+                String t = text(o, 200);
+                if (t != null) opts.add(t);
+            }
+        if (opts.size() < 2 || opts.size() > 15) return new Response<>("Weka majibu ya kuchagua kati ya 2 na 15");
+        if (new HashSet<>(opts.stream().map(String::toLowerCase).toList()).size() != opts.size())
+            return new Response<>("Majibu mawili yanafanana");
+        int correct = num(b.get("correct"), -1);
+        if (correct < 0 || correct >= opts.size()) return new Response<>("Chagua jibu sahihi");
+        List<QuizQuestion> qs = questions.ofGame(g.getUid());
+        if (qUid == null && qs.size() >= 50) return new Response<>("Maswali yasizidi 50 kwa mchezo mmoja");
+        QuizQuestion q = qUid == null ? new QuizQuestion()
+                : qs.stream().filter(x -> x.getUid().equals(qUid)).findFirst().orElse(null);
+        if (q == null) return new Response<>("Swali halipo");
+        if (qUid == null) {
+            q.setBranchUid(g.getBranchUid());
+            q.setGameUid(g.getUid());
+            q.setIdx(qs.size());
+            q.setCategory("Maswali yangu");
+        }
+        q.setText(text);
+        try {
+            q.setOptionsJson(JSON.writeValueAsString(opts));
+        } catch (Exception e) {
+            return new Response<>("Majibu hayakusomeka");
+        }
+        q.setCorrect(correct);
+        questions.save(q);
+        g.setQuestionCount(questions.ofGame(g.getUid()).size());
+        return new Response<>(detailOf(games.save(g)));
+    }
+
+    @Transactional
+    public Response<Map<String, Object>> deleteQuestion(String gameUid, String qUid) {
+        QuizGame g = mine(gameUid);
+        if (g == null) return new Response<>("Mchezo haupo");
+        if (!QuizGame.READY.equals(g.getStatus())) return new Response<>("Maswali yanabadilishwa kabla ya kuanza mchezo tu");
+        List<QuizQuestion> qs = questions.ofGame(g.getUid());
+        QuizQuestion q = qs.stream().filter(x -> x.getUid().equals(qUid)).findFirst().orElse(null);
+        if (q == null) return new Response<>("Swali halipo");
+        q.delete();
+        questions.save(q);
+        int i = 0;
+        for (QuizQuestion x : questions.ofGame(g.getUid())) {
+            x.setIdx(i++);
+            questions.save(x);
+        }
+        g.setQuestionCount(i);
+        return new Response<>(detailOf(games.save(g)));
     }
 
     @Transactional
@@ -126,6 +272,7 @@ public class QuizService {
         if (g == null) return new Response<>("Mchezo haupo");
         if (!QuizGame.READY.equals(g.getStatus())) return new Response<>("Mchezo huu umeshaanza au umeisha");
         if (!games.live(g.getBranchUid()).isEmpty()) return new Response<>("Kuna mchezo mwingine unaoendelea - umalize kwanza");
+        if (questions.ofGame(g.getUid()).isEmpty()) return new Response<>("Ongeza angalau swali moja kwanza");
         LocalDateTime now = LocalDateTime.now();
         g.setStatus(QuizGame.LIVE);
         g.setStartedAt(now);
@@ -210,11 +357,11 @@ public class QuizService {
             m.put("text", q.getText());
             m.put("options", options(q));
             m.put("correct", q.getCorrect());
-            int[] counts = new int[4];
+            int[] counts = new int[Math.max(1, options(q).size())];
             List<Map<String, Object>> list = new ArrayList<>();
             for (QuizAnswer a : all) {
                 if (!q.getUid().equals(a.getQuestionUid())) continue;
-                if (a.getChoice() != null && a.getChoice() >= 0 && a.getChoice() < 4) counts[a.getChoice()]++;
+                if (a.getChoice() != null && a.getChoice() >= 0 && a.getChoice() < counts.length) counts[a.getChoice()]++;
                 QuizPlayer p = who.get(a.getPlayerKey());
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("name", p == null ? "?" : p.getName());
@@ -303,7 +450,7 @@ public class QuizService {
         long ms = Duration.between(g.getQuestionStartedAt(), LocalDateTime.now()).toMillis();
         // A second of grace for the phone's network.
         if (ms > g.getSeconds() * 1000L + 1000) return new Response<>("TIME_UP");
-        if (choice == null || choice < 0 || choice > 3) return new Response<>("BAD_CHOICE");
+        if (choice == null || choice < 0 || choice >= options(q).size()) return new Response<>("BAD_CHOICE");
         if (answers.find(q.getUid(), t.getUid()).isPresent()) return new Response<>("ALREADY");
         boolean right = choice.equals(q.getCorrect());
         QuizAnswer a = new QuizAnswer();

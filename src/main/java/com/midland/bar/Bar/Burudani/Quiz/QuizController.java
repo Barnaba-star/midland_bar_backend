@@ -63,6 +63,25 @@ public class QuizController {
         return service.prizeGiven(uid);
     }
 
+    /** Add a question (the owner's own) or change one - before the start. */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('SAVE_SERVICE')")
+    @PostMapping("/{uid}/questions")
+    public Response<Map<String, Object>> addQuestion(@PathVariable String uid, @RequestBody Map<String, Object> body) {
+        return service.saveQuestion(uid, null, body);
+    }
+
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('SAVE_SERVICE')")
+    @PostMapping("/{uid}/questions/{qUid}")
+    public Response<Map<String, Object>> editQuestion(@PathVariable String uid, @PathVariable String qUid, @RequestBody Map<String, Object> body) {
+        return service.saveQuestion(uid, qUid, body);
+    }
+
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('SAVE_SERVICE')")
+    @DeleteMapping("/{uid}/questions/{qUid}")
+    public Response<Map<String, Object>> deleteQuestion(@PathVariable String uid, @PathVariable String qUid) {
+        return service.deleteQuestion(uid, qUid);
+    }
+
     @PreAuthorize("@authChecker.hasPermissionOrRoot('SAVE_SERVICE')")
     @DeleteMapping("/{uid}")
     public Response<Boolean> delete(@PathVariable String uid) {
