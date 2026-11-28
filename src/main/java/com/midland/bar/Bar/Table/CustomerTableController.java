@@ -52,12 +52,15 @@ public class CustomerTableController {
     /** A bill's own QR: {staffUid} - hand the bill to another waiter on duty (owner, 2026-11-21). */
     @GetMapping("/{token}/moveTargets")
     public Response<java.util.List<Map<String, Object>>> moveTargets(@PathVariable String token) {
-        return actions.moveTargets(token);
+        // Turned off (owner, 2026-11-28): a customer could move the bill away to run without paying.
+        // Waiters, the cashier and the manager still move bills inside the system (Hamisha bill).
+        return new Response<>("MOVE_OFF");
     }
 
     @PostMapping("/{token}/moveBill")
     public Response<Map<String, Object>> moveBill(@PathVariable String token, @RequestBody Map<String, String> body) {
-        return actions.moveBill(token, body == null ? null : body.get("staffUid"));
+        // Turned off (owner, 2026-11-28) - see moveTargets.
+        return new Response<>("MOVE_OFF");
     }
 
     /** A bill's own window (its QR): the copy of that bill; ask=true tells its waiter. */

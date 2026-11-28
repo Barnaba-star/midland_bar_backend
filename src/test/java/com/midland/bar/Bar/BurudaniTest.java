@@ -65,5 +65,10 @@ class BurudaniTest {
         mvc.perform(get("/public/burudani/" + fresh).header("Authorization", "Bearer junk"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.message").value("Karibu Baronix!"));
+        // A customer can no longer move their bill to another waiter (owner, 2026-11-28).
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/public/table/ABCDEFGH23456789/moveBill")
+                        .contentType("application/json").content("{\"staffUid\":\"x\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("MOVE_OFF"));
     }
 }
