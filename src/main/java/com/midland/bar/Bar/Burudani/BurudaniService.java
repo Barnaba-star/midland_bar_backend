@@ -29,6 +29,7 @@ public class BurudaniService {
     private final PriceRuleService priceRules;
     private final BarServiceRepository barServiceRepository;
     private final BranchRepository branchRepository;
+    private final com.midland.bar.Bar.Burudani.Quiz.QuizService quiz;
 
     // ------------------------------------------------------------ settings
 
@@ -169,6 +170,8 @@ public class BurudaniService {
                 offers.add(o);
             }
         out.put("offers", offers);
+        // Chemsha Bongo going on: the TV shows the question and who leads.
+        out.put("quiz", quiz.tv(s.getBranchUid()));
         return out;
     }
 

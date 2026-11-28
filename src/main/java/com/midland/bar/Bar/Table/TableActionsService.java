@@ -67,6 +67,11 @@ public class TableActionsService {
     private final org.springframework.beans.factory.ObjectProvider<com.midland.bar.Bar.Service.BarService> barServiceProvider;
 
     /** A table by its QR token - or a bill by its own (the bill read as a table of its own). */
+    /** A table's or a bill's QR token - for other windows on it (Burudani, owner 2026-11-28). */
+    public Optional<BarTable> resolve(String token) {
+        return table(token);
+    }
+
     private Optional<BarTable> table(String token) {
         String key = token == null ? "" : token.trim().toUpperCase();
         if (key.length() == BillQrService.TOKEN_LENGTH)

@@ -17,6 +17,25 @@ public class CustomerTableController {
 
     private final BarTableService tableService;
     private final TableActionsService actions;
+    private final com.midland.bar.Bar.Burudani.Quiz.QuizService quiz;
+
+    /** Burudani > Chemsha Bongo from the QR window (owner, 2026-11-28). */
+    @GetMapping("/{token}/burudani")
+    public Response<Map<String, Object>> burudani(@PathVariable String token) {
+        return quiz.view(token);
+    }
+
+    @PostMapping("/{token}/burudani/join")
+    public Response<Map<String, Object>> burudaniJoin(@PathVariable String token, @RequestBody Map<String, String> body) {
+        return quiz.join(token, body == null ? null : body.get("name"));
+    }
+
+    @PostMapping("/{token}/burudani/answer")
+    public Response<Map<String, Object>> burudaniAnswer(@PathVariable String token, @RequestBody Map<String, Object> body) {
+        Object c = body == null ? null : body.get("choice");
+        return quiz.answer(token, body == null ? null : String.valueOf(body.get("questionUid")),
+                c instanceof Number n ? n.intValue() : null);
+    }
 
     @GetMapping("/{token}")
     public Response<Map<String, Object>> view(@PathVariable String token) {
