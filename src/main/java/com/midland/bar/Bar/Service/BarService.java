@@ -52,6 +52,7 @@ public class BarService {
     /** Selling and paying out need the login's shift open. */
     private final WorkShiftService workShiftService;
     private final PriceRuleService priceRuleService;
+    private final com.midland.bar.Bar.Area.AreaService areaService;
     private final com.midland.bar.Bar.Alert.OwnerAlertService ownerAlertService;
     private final com.midland.bar.Bar.Repository.WorkShiftRepository workShiftRepository;
     private final com.midland.bar.Bar.Repository.BillDiscountRepository billDiscountRepository;
@@ -1922,6 +1923,8 @@ public class BarService {
             salesOpened.setOpenedBy(opener);
             salesOpened.setOpenedByName(openerName == null || openerName.isBlank() ? opener : openerName);
             salesOpened.setCreatedAt(com.midland.bar.Utils.Offline.OfflineContext.today());
+            // Where the customer sits (VIP, Garden...): its prices go on the bill.
+            areaService.placeBill(salesOpened, saleOpenedDTO.getAreaUid());
         }
         // Paying goes through /payBill, which works the amount out from the
         // bill's lines. Taking method, amount or PAID from here let the

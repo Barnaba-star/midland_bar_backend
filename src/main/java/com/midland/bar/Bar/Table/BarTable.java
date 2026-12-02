@@ -33,4 +33,8 @@ public class BarTable extends TenantEntity {
     /** The secret in the QR link - hard to guess, unique across all branches. */
     @Column(name = "token", nullable = false, length = 24)
     private String token;
+
+    /** The area the table is in (VIP, Garden...): bills opened from it and its QR menu use that area's prices. Null = Kawaida. */
+    @Column(name = "area_uid")
+    private String areaUid;
 }

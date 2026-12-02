@@ -41,6 +41,7 @@ public class StaffOrderService {
     /** Marks a plain return (Rudisha) in an exchange note. */
     public static final String RETURN_NOTE = "RUDISHA";
     private final com.midland.bar.Utils.MoneyLock moneyLock;
+    private final com.midland.bar.Bar.Area.AreaService areaService;
 
     /** Selling and paying out need the login's shift open. */
     private final WorkShiftService workShiftService;
@@ -99,14 +100,14 @@ public class StaffOrderService {
                 .findFirst();
         if (same.isPresent()) {
             same.get().setQuantity(same.get().getQuantity() + dto.getQuantity());
-            same.get().setUnitPrice(service.getPrice());
+            same.get().setUnitPrice(areaService.listPrice(service, bill == null ? null : bill.getAreaUid()));
         } else {
             StaffOrderLine line = new StaffOrderLine();
             line.setOrder(order);
             line.setBarServiceUid(service.getUid());
             line.setServiceName(service.getServiceName());
             line.setQuantity(dto.getQuantity());
-            line.setUnitPrice(service.getPrice());
+            line.setUnitPrice(areaService.listPrice(service, bill == null ? null : bill.getAreaUid()));
             line.setServing(serving);
             order.getLines().add(line);
         }
@@ -191,7 +192,7 @@ public class StaffOrderService {
         wanted.setBarServiceUid(service.getUid());
         wanted.setServiceName(service.getServiceName());
         wanted.setQuantity(dto.getQuantity());
-        wanted.setUnitPrice(service.getPrice());
+        wanted.setUnitPrice(areaService.listPrice(service, bill.getAreaUid()));
         wanted.setServing(StaffOrderLine.serving(dto.getServing()));
 
         List<StaffOrder> sent = new ArrayList<>();
@@ -252,7 +253,7 @@ public class StaffOrderService {
             line.setBarServiceUid(service.getUid());
             line.setServiceName(service.getServiceName());
             line.setQuantity(it.quantity());
-            line.setUnitPrice(service.getPrice());
+            line.setUnitPrice(areaService.listPrice(service, bill == null ? null : bill.getAreaUid()));
             line.setServing(StaffOrderLine.serving(it.serving()));
             order.getLines().add(line);
         }
@@ -482,7 +483,7 @@ public class StaffOrderService {
             line.setBarServiceUid(service.getUid());
             line.setServiceName(service.getServiceName());
             line.setQuantity(qty);
-            line.setUnitPrice(service.getPrice());
+            line.setUnitPrice(areaService.listPrice(service, bill == null ? null : bill.getAreaUid()));
             line.setServing(StaffOrderLine.serving(it.getServing()));
             order.getLines().add(line);
             SaleItemsDTO.Item item = new SaleItemsDTO.Item();

@@ -30,13 +30,19 @@ public class PriceRuleService {
     private final PriceRuleRepository ruleRepository;
     private final BarSalesRepository barSalesRepository;
     private final com.midland.bar.Bar.Repository.BarServiceRepository barServiceRepository;
+    private final com.midland.bar.Bar.Area.AreaService areaService;
 
     /** A line's price: per unit charged, the total, the menu price, the offer's name and free units. */
     public record Priced(int unitPrice, int lineTotal, int listPrice, String ruleName, int freeUnits) {}
 
     /** The cheapest price any rule running at [at] gives [qty] of [service] on [billUid]. */
     public Priced price(BarServiceEntity service, int qty, LocalDateTime at, String billUid) {
-        int list = service.getPrice() == null ? 0 : service.getPrice();
+        return price(service, qty, at, billUid, areaService.areaOfBill(billUid));
+    }
+
+    /** As above, in [areaUid] (VIP, Garden... null = Kawaida): that area's price is the menu price. */
+    public Priced price(BarServiceEntity service, int qty, LocalDateTime at, String billUid, String areaUid) {
+        int list = areaService.listPrice(service, areaUid);
         Priced best = new Priced(list, list * qty, list, null, 0);
         String branch = service.getBranchUid();
         for (PriceRule r : com.midland.bar.Utils.TxMemo.get("priceRules:" + branch, () -> ruleRepository.enabledInBranch(branch))) {

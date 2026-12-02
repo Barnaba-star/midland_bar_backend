@@ -213,7 +213,9 @@ public class Initializer implements ApplicationRunner {
                         // Jack Point: the waiters' game - set up, and approve the winners.
                         "MANAGE_JACK_POINT",
                         // Customer loyalty: the bill amount, how many bills, the reward.
-                        "MANAGE_LOYALTY", "VIEW_CUSTOMER_FEEDBACK"
+                        "MANAGE_LOYALTY", "VIEW_CUSTOMER_FEEDBACK",
+                        // Areas with their own prices (VIP, Garden...) and those prices.
+                        "MANAGE_AREAS"
                 )
         );
 
@@ -230,7 +232,7 @@ public class Initializer implements ApplicationRunner {
                         "VIEW_REPORT", "VIEW_EXPENSES", "VIEW_STOCK_AND_PURCHASE",
                         "SAVE_STORE", "VIEW_STORE", "DELETE_STORE",
                         "VIEW_DEBT", "MANAGE_DEBT", "REFUND_SALES", "MANAGE_PRICE_RULES", "DISCOUNT_ANY", "MANAGE_SUPPLIERS",
-                        "MANAGE_JACK_POINT", "MANAGE_LOYALTY", "VIEW_CUSTOMER_FEEDBACK"
+                        "MANAGE_JACK_POINT", "MANAGE_LOYALTY", "VIEW_CUSTOMER_FEEDBACK", "MANAGE_AREAS"
                 )
         );
 

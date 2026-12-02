@@ -57,6 +57,14 @@ public class SalesOpened extends TenantEntity {
     @Column(name = "table_name", length = 40)
     private String tableName;
 
+    /** Where the customer sits, when the branch has areas (VIP, Garden...): its prices go on the bill. Null = Kawaida. */
+    @Column(name = "area_uid")
+    private String areaUid;
+
+    /** The area's name as it was, for the bill, receipt and reports. */
+    @Column(name = "area_name", length = 40)
+    private String areaName;
+
     /**
      * Who opened the bill at the till (sign-in name) - the person a bill with
      * no staff member belongs to on the Sales page: a manager, the CEO, root.

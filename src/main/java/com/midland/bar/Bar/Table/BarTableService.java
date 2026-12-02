@@ -26,6 +26,7 @@ public class BarTableService {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final BarTableRepository tableRepository;
+    private final com.midland.bar.Bar.Area.AreaService areaService;
     private final BarServiceRepository barServiceRepository;
     private final BranchRepository branchRepository;
     private final com.midland.bar.Bar.Service.PriceRuleService priceRuleService;
@@ -148,6 +149,13 @@ public class BarTableService {
             return new Response<>("TABLE_NOT_FOUND");
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("tableName", t.getName());
+        // The area's prices (VIP...): the bill's own area, else the table's.
+        String areaUid = bill != null ? bill.getAreaUid() : t.getAreaUid();
+        if (bill != null && bill.getAreaName() != null)
+            view.put("areaName", bill.getAreaName());
+        else if (areaUid != null)
+            areaService.listIn(t.getBranchUid()).stream().filter(a -> a.getUid().equals(areaUid)).findFirst()
+                    .ifPresent(a -> view.put("areaName", a.getName()));
         view.put("tableNumber", t.getNumber());
         if (bill != null) {
             Map<String, Object> b = new LinkedHashMap<>();
@@ -179,15 +187,17 @@ public class BarTableService {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("uid", s.getUid());
             item.put("name", s.getServiceName());
-            item.put("price", s.getPrice());
+            var ent = entities.get(s.getUid());
+            int listPrice = ent == null ? s.getPrice() : areaService.listPrice(ent, areaUid);
+            item.put("price", listPrice);
             item.put("category", s.getCategory());
             item.put("description", s.getDescription());
             item.put("available", available(s, onHand));
             var e = entities.get(s.getUid());
             if (e != null) {
                 try {
-                    var p = priceRuleService.price(e, 1, now, null);
-                    if (p.unitPrice() < s.getPrice()) {
+                    var p = priceRuleService.price(e, 1, now, null, areaUid);
+                    if (p.unitPrice() < listPrice) {
                         item.put("offerPrice", p.unitPrice());
                         item.put("offerName", p.ruleName());
                     }

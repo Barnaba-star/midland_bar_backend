@@ -71,6 +71,9 @@ public final class StaffSession {
             new Route("POST", Pattern.compile("^/bar/staffSell/photo(/remove)?$")),
             // Their phone's push alarm (owner, 2026-11-15).
             new Route("POST", Pattern.compile("^/bar/push/(register|unregister)$")),
+            // Areas with their own prices (owner, 2026-12-03): pick one, move their own bill.
+            new Route("GET", Pattern.compile("^/bar/areas$")),
+            new Route("POST", Pattern.compile("^/bar/bills/[^/]+/area$")),
             new Route("GET", Pattern.compile("^/uploads/.+$"))
     );
 

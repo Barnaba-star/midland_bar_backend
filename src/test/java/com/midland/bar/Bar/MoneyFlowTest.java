@@ -46,6 +46,7 @@ class MoneyFlowTest {
     @Autowired BarSalesRepository barSalesRepository;
     @Autowired BarReportsRepository barReportsRepository;
     @Autowired jakarta.persistence.EntityManager em;
+    @Autowired com.midland.bar.Bar.Area.AreaService areaService;
 
     @BeforeEach
     void signIn() {
@@ -82,6 +83,31 @@ class MoneyFlowTest {
         part.setCustomerUid(customer);
         dto.setPayments(List.of(part));
         return dto;
+    }
+
+    @Test
+    void aBillInVipTakesTheVipPriceAndKawaidaKeepsItsOwn() {
+        int kawaida = total(bill(1));
+        String vip = areaService.save(null, "VIP test").getData().getUid();
+        areaService.setPrices(MSHIKAKI, Map.of(vip, kawaida + 500));
+
+        String code = billCodeService.findAvailable().getData().get(0);
+        SaleOpenedDTO open = new SaleOpenedDTO();
+        open.setSalesCode(code);
+        open.setAreaUid(vip);
+        SalesOpened b = barService.saveOpenSale(open).getData();
+        assertEquals("VIP test", b.getAreaName());
+        SaleItemsDTO sale = new SaleItemsDTO();
+        sale.setSalesOpenedUID(b.getUid());
+        SaleItemsDTO.Item item = new SaleItemsDTO.Item();
+        item.setBarServiceUID(MSHIKAKI);
+        item.setQuantity(2);
+        sale.setItems(List.of(item));
+        barService.addSaleItems(sale);
+        assertEquals(2 * (kawaida + 500), total(b), "VIP price on a VIP bill");
+
+        assertEquals(kawaida, total(bill(1)), "a Kawaida bill keeps the own price");
+        assertTrue(areaService.report("TODAY").getData().stream().anyMatch(r -> "VIP test".equals(r.get("area"))));
     }
 
     @Test

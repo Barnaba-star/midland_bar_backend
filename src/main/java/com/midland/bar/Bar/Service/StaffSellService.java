@@ -39,6 +39,7 @@ public class StaffSellService {
 
     /** Selling and paying out need the login's shift open. */
     private final WorkShiftService workShiftService;
+    private final com.midland.bar.Bar.Area.AreaService areaService;
     private final BarStaffRepository barStaffRepository;
     private final SalesOpenedRepository salesOpenedRepository;
     private final BillPaymentRepository billPaymentRepository;
@@ -111,6 +112,7 @@ public class StaffSellService {
         bill.setStaffUid(staff.get().getUid());
         bill.setStaffName(fullName(staff.get()));
         bill.setStaffCode(staff.get().getStaffCode());
+        areaService.placeBill(bill, dto.getAreaUid());
         SalesOpened saved = salesOpenedRepository.save(bill);
         log.info("{} opened bill {} for staff {}", LoggerUser.getEmail(), saved.getSalesCode(), staff.get().getUid());
         return new Response<>(saved);

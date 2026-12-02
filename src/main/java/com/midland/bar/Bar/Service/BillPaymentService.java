@@ -334,6 +334,7 @@ public class BillPaymentService {
         Map<String, Object> receipt = new LinkedHashMap<>();
         receipt.put("uid", bill.getUid());
         receipt.put("code", bill.getSalesCode());
+        receipt.put("areaName", bill.getAreaName());
         receipt.put("branchName", branchName);
         receipt.put("status", bill.getPaymentStatus());
         long total = barSalesRepository.billTotal(bill.getUid());

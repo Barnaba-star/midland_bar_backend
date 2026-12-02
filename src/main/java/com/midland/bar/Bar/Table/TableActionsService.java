@@ -35,6 +35,7 @@ public class TableActionsService {
     public static final String TOPIC_CALLS = "calls";
 
     private final BarTableRepository tableRepository;
+    private final com.midland.bar.Bar.Area.AreaService areaService;
     private final TableCallRepository callRepository;
     private final CustomerFeedbackRepository feedbackRepository;
     private final LiveEvents liveEvents;
@@ -551,7 +552,9 @@ public class TableActionsService {
             line.put("uid", service.getUid());
             line.put("name", service.getServiceName());
             line.put("qty", qty);
-            line.put("price", service.getPrice());
+            // The table's area (VIP...) price.
+            int price = areaService.listPrice(service, t.getAreaUid());
+            line.put("price", price);
             // Baridi / moto, as the customer chose on the drink (owner, 2026-11-09).
             String serving = asksServing(service.getCategory())
                     ? com.midland.bar.Bar.Model.StaffOrderLine.serving(r.get("serving") == null ? null : r.get("serving").toString())
@@ -559,7 +562,7 @@ public class TableActionsService {
             if (serving != null)
                 line.put("serving", serving);
             lines.add(line);
-            total += service.getPrice() * qty;
+            total += price * qty;
         }
         TableOrder o = new TableOrder();
         o.setBranchUid(t.getBranchUid());
@@ -687,6 +690,8 @@ public class TableActionsService {
             bill = opened.getData();
             bill.setTableUid(o.getTableUid());
             bill.setTableName(o.getTableName());
+            // The table's area (VIP...) prices the bill.
+            areaService.placeBillAtTable(bill, o.getTableUid());
             bill = salesOpenedRepository.save(bill);
         }
         staffOrderService.sendFromTable(bill, lineItems(o), o.getTableName());

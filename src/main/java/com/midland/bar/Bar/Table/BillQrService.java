@@ -80,6 +80,7 @@ public class BillQrService {
         t.setNumber(0);
         t.setToken(token.trim().toUpperCase());
         t.setBranchUid(bill.getBranchUid());
+        t.setAreaUid(bill.getAreaUid());
         return t;
     }
 

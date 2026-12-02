@@ -10,4 +10,7 @@ public class StaffBillDTO {
     private String staffCode;
     /** A bill opened offline: the uid the device gave it. */
     private String clientUid;
+
+    /** VIP, Garden... (blank = Kawaida). */
+    private String areaUid;
 }
