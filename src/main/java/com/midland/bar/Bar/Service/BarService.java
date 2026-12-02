@@ -678,8 +678,15 @@ public class BarService {
         String branchUID = LoggerUser.getBranchUID();
         Page<BarProjection> staff = barStaffRepository.findBarStaffPage(pageable, branchUID, likePattern(search), categoryFilter);
         LoginMatcher logins = new LoginMatcher(branchUID);
-        return new ResponsePage<>(staff.map(s -> StaffRowDTO.of(s,
-                logins.rolesOf(s.getUserUid(), s.getFirstName(), s.getLastName()))));
+        // Each one's area (VIP...), in one read for the page.
+        java.util.Map<String, String> areaOf = new java.util.HashMap<>();
+        barStaffRepository.findAllById(staff.getContent().stream().map(BarProjection::getUid).toList())
+                .forEach(b -> { if (b.getAreaUid() != null) areaOf.put(b.getUid(), b.getAreaUid()); });
+        return new ResponsePage<>(staff.map(s -> {
+            StaffRowDTO row = StaffRowDTO.of(s, logins.rolesOf(s.getUserUid(), s.getFirstName(), s.getLastName()));
+            row.setAreaUid(areaOf.get(s.getUid()));
+            return row;
+        }));
     }
 
     /**

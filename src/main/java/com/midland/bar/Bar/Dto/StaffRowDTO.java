@@ -29,6 +29,8 @@ public class StaffRowDTO {
     private List<String> roles;
     /** Whether they can sign in with their code yet (a PIN is set). */
     private Boolean hasPin;
+    /** The area they serve (VIP...): their bills open there without asking. Null = asked each time. */
+    private String areaUid;
 
     public static StaffRowDTO of(BarProjection staff, List<String> roles) {
         StaffRowDTO row = new StaffRowDTO();
