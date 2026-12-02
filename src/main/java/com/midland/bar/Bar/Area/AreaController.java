@@ -73,6 +73,13 @@ public class AreaController {
         return areaService.setTableArea(uid, body.get("areaUid"));
     }
 
+    /** The area a waiter serves; body {areaUid} (blank = asked each time). */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('MANAGE_AREAS') or @authChecker.hasPermissionOrRoot('SAVE_STAFF')")
+    @PostMapping("/staff/{uid}/area")
+    public Response<com.midland.bar.Bar.Model.BarStaff> staffArea(@PathVariable String uid, @RequestBody Map<String, String> body) {
+        return areaService.setStaffArea(uid, body.get("areaUid"));
+    }
+
     @PreAuthorize("@authChecker.hasPermissionOrRoot('VIEW_REPORT')")
     @GetMapping("/areas/report/{filter}")
     public ResponseList<Map<String, Object>> report(@PathVariable String filter) {

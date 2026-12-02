@@ -120,6 +120,10 @@ public class BarStaff extends TenantEntity {
     @Column(name = "must_set_code")
     private Boolean mustSetCode;
 
+    /** The area they serve (VIP, Garden... owner, 2026-12-03): their bills open there with its prices. Null = asked each time. */
+    @Column(name = "area_uid")
+    private String areaUid;
+
     /** The PIN the system chose, sent back once when the staff member is added - never stored. */
     @Transient
     private String issuedPin;

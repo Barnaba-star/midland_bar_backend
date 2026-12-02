@@ -43,6 +43,7 @@ public class AreaService {
     private final SalesOpenedRepository salesOpenedRepository;
     private final BarTableRepository tableRepository;
     private final BarServiceRepository barServiceRepository;
+    private final com.midland.bar.Bar.Repository.BarStaffRepository barStaffRepository;
     private final NamedParameterJdbcTemplate jdbc;
 
     private static String branch() {
@@ -105,6 +106,7 @@ public class AreaService {
                 tableRepository.save(t);
             }
         jdbc.update("UPDATE service_area_prices SET is_active = false WHERE area_uid = :a", new MapSqlParameterSource("a", uid));
+        jdbc.update("UPDATE bar_staffs SET area_uid = NULL WHERE area_uid = :a", new MapSqlParameterSource("a", uid));
         log.info("{} removed area {}", LoggerUser.getEmail(), area.getName());
         return new Response<>(true);
     }
@@ -248,6 +250,25 @@ public class AreaService {
             t.setAreaUid(null);
         }
         return new Response<>(tableRepository.save(t));
+    }
+
+    /** The area a waiter serves; their bills open there. Blank = asked each time. */
+    @Transactional
+    public Response<com.midland.bar.Bar.Model.BarStaff> setStaffArea(String staffUid, String areaUid) {
+        String b = branch();
+        var staff = barStaffRepository.findBarStaffByUID(staffUid, b).orElse(null);
+        if (staff == null)
+            return new Response<>("Mhudumu hayupo");
+        if (areaUid != null && !areaUid.isBlank()) {
+            BarArea area = areaRepository.findInBranch(areaUid, b).orElse(null);
+            if (area == null)
+                return new Response<>("Eneo halipo");
+            staff.setAreaUid(area.getUid());
+        } else {
+            staff.setAreaUid(null);
+        }
+        log.info("{} put staff {} in area {}", LoggerUser.getEmail(), staffUid, staff.getAreaUid());
+        return new Response<>(barStaffRepository.save(staff));
     }
 
     // ---- Report ------------------------------------------------------------

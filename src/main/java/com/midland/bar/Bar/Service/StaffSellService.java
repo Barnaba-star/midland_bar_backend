@@ -112,7 +112,15 @@ public class StaffSellService {
         bill.setStaffUid(staff.get().getUid());
         bill.setStaffName(fullName(staff.get()));
         bill.setStaffCode(staff.get().getStaffCode());
-        areaService.placeBill(bill, dto.getAreaUid());
+        // Asked on the screen, else the area the waiter serves (owner, 2026-12-03).
+        String area = dto.getAreaUid() != null && !dto.getAreaUid().isBlank() ? dto.getAreaUid() : staff.get().getAreaUid();
+        try {
+            areaService.placeBill(bill, area);
+        } catch (com.midland.bar.Utils.Exceptions.BusinessException e) {
+            if (dto.getAreaUid() != null && !dto.getAreaUid().isBlank())
+                throw e;
+            areaService.placeBill(bill, null); // their area was removed: Kawaida
+        }
         SalesOpened saved = salesOpenedRepository.save(bill);
         log.info("{} opened bill {} for staff {}", LoggerUser.getEmail(), saved.getSalesCode(), staff.get().getUid());
         return new Response<>(saved);
@@ -429,6 +437,8 @@ public class StaffSellService {
         s.put("photo", staff.getPhoto() == null ? null : "/public/staffPhoto/" + staff.getPhoto());
         // Up to five, taking turns as the wallpaper (owner, 2026-11-12).
         s.put("photos", com.midland.bar.Bar.StaffPhoto.StaffPhotoController.urls(staff.photoList()));
+        // Their area (VIP...): bills open there without asking.
+        s.put("areaUid", staff.getAreaUid());
         return s;
     }
 

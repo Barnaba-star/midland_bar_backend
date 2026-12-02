@@ -39,6 +39,7 @@ class HandoverFreezeTest {
     @Autowired StaffOrderService staffOrderService;
     @Autowired BarSalesRepository barSalesRepository;
     @Autowired com.midland.bar.Bar.Service.WorkShiftService workShiftService;
+    @Autowired com.midland.bar.Bar.Area.AreaService areaService;
 
     private BarStaff staff;
     private SalesOpened bill;
@@ -80,6 +81,20 @@ class HandoverFreezeTest {
         dto.setBarServiceUID(MSHIKAKI);
         dto.setQuantity(1);
         return dto;
+    }
+
+    @Test
+    void aWaiterWithAnAreaOpensBillsThereWithoutBeingAsked() {
+        String garden = areaService.save(null, "Garden test").getData().getUid();
+        assertNotNull(areaService.setStaffArea(staff.getUid(), garden).getData());
+        SalesOpened b = openBill();
+        assertEquals("Garden test", b.getAreaName(), "their area");
+
+        String vip = areaService.save(null, "VIP test").getData().getUid();
+        StaffBillDTO asked = new StaffBillDTO();
+        asked.setStaffCode(staff.getStaffCode());
+        asked.setAreaUid(vip);
+        assertEquals("VIP test", staffSellService.openBill(asked).getData().getAreaName(), "chosen on the screen wins");
     }
 
     @Test
