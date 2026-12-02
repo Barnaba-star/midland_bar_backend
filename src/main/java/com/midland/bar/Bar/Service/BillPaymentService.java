@@ -94,6 +94,8 @@ public class BillPaymentService {
             boolean offer = DebtService.OFFER_METHOD.equals(method);
             if (!METHODS.contains(method) && !credit && !offer)
                 return new Response<>("Unknown payment method: " + part.getMethod());
+            if (credit && !DebtService.ENABLED)
+                return new Response<>(DebtService.OFF_MESSAGE);
             if (offer && (part.getCustomerUid() == null || part.getCustomerUid().isBlank()))
                 return new Response<>("Choose the customer the offer is for");
             // Ofa goes only to the customer who typed their PIN on this bill.

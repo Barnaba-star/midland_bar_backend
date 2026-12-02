@@ -47,6 +47,9 @@ public class DebtService {
 
     /** The payment method a bill part goes on credit by. Not a way money comes in, so not in BillPaymentService.METHODS. */
     public static final String METHOD = "deni";
+    /** Madeni (credit) taken out of the system by the owner, 2026-12-03: nothing goes on credit any more. */
+    public static final boolean ENABLED = false;
+    public static final String OFF_MESSAGE = "Madeni yamezimwa - bili hailipwi kwa deni tena";
     /** A bill part given free out of the customer's monthly offer (owner, 2026-10-19). */
     public static final String OFFER_METHOD = "ofa";
 
@@ -172,6 +175,9 @@ public class DebtService {
      */
     @Transactional
     public DebtEntry charge(SalesOpened bill, String customerUid, int amount, LocalDateTime at) {
+        // Madeni were taken out of the system (owner, 2026-12-03).
+        if (!ENABLED)
+            throw new BusinessException(OFF_MESSAGE);
         if (OfflineContext.isReplay())
             throw new BusinessException("A bill goes on credit only with internet - take it again online");
         String branchUID = LoggerUser.getBranchUIDOrMain();
@@ -295,6 +301,8 @@ public class DebtService {
         boolean offer = OFFER_METHOD.equals(method);
         if (!offer && !METHOD.equals(method))
             throw new BusinessException("Choose ofa or deni");
+        if (!offer && !ENABLED)
+            throw new BusinessException(OFF_MESSAGE);
         Map<String, Long> balances = offer ? Map.of() : balances(branchUID);
         Map<String, Long> offered = new HashMap<>();
         if (offer)
@@ -323,6 +331,8 @@ public class DebtService {
      */
     public DebtCustomer checkForNote(String method, String phone, String pin, String provenUid, long billTotal) {
         boolean offer = OFFER_METHOD.equals(method);
+        if (!offer && !ENABLED)
+            throw new BusinessException(OFF_MESSAGE);
         DebtCustomer c = provenUid != null
                 ? customerRepository.findInBranch(provenUid, LoggerUser.getBranchUIDOrMain()).orElseThrow(() -> new BusinessException("Customer not found"))
                 : loyaltyService.verify(phone, pin);
@@ -357,6 +367,8 @@ public class DebtService {
      */
     @Transactional
     public Response<Map<String, Object>> pay(DebtPaymentDTO dto) {
+        if (!ENABLED)
+            return new Response<>(OFF_MESSAGE);
         workShiftService.requireOpen();
         String branchUID = LoggerUser.getBranchUIDOrMain();
         DebtCustomer customer = dto.getCustomerUid() == null ? null
@@ -409,6 +421,8 @@ public class DebtService {
     /** A CEO giving up on what a customer owes (or part of it). No money moves; the reason is kept. */
     @Transactional
     public Response<Map<String, Object>> writeOff(DebtWriteOffDTO dto) {
+        if (!ENABLED)
+            return new Response<>(OFF_MESSAGE);
         String branchUID = LoggerUser.getBranchUIDOrMain();
         DebtCustomer customer = dto.getCustomerUid() == null ? null
                 : customerRepository.findForUpdate(dto.getCustomerUid(), branchUID).orElse(null);
@@ -497,6 +511,8 @@ public class DebtService {
 
     /** Monday's text to everyone who still owes, every branch. Called by DebtReminderJob, outside any request. */
     public int sendReminders() {
+        if (!ENABLED)
+            return 0;
         int sent = 0;
         Map<String, Map<String, Long>> balancesByBranch = new HashMap<>();
         Map<String, Map<String, LocalDateTime>> sinceByBranch = new HashMap<>();

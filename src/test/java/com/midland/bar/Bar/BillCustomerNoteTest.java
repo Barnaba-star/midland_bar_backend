@@ -3,7 +3,6 @@ package com.midland.bar.Bar;
 import com.midland.bar.Bar.Dto.*;
 import com.midland.bar.Bar.Model.*;
 import com.midland.bar.Bar.Repository.BarSalesRepository;
-import com.midland.bar.Bar.Repository.DebtEntryRepository;
 import com.midland.bar.Bar.Repository.SalesOpenedRepository;
 import com.midland.bar.Bar.Service.BarService;
 import com.midland.bar.Bar.Service.BillPaymentService;
@@ -45,7 +44,6 @@ class BillCustomerNoteTest {
     @Autowired DebtService debtService;
     @Autowired BarSalesRepository barSalesRepository;
     @Autowired SalesOpenedRepository salesOpenedRepository;
-    @Autowired DebtEntryRepository debtEntryRepository;
     @Autowired com.midland.bar.Bar.Service.WorkShiftService workShiftService;
 
     private BarStaff waiter;
@@ -214,22 +212,15 @@ class BillCustomerNoteTest {
     }
 
     @Test
-    void aCreditBillGoesOnTheCustomersAccountAndCashClearsTheNote() {
-        Map<String, Object> small = customer("0711000032", (int) total - 1, 0);
-        assertThrows(BusinessException.class,
-                () -> billPaymentService.paymentNote(bill.getUid(), note("deni", small, PIN)),
-                "a bill over what is left on credit is refused");
-
+    void madeniAreOff_aBillCannotBeNotedAsDeniAndCashClearsTheNote() {
         Map<String, Object> c = customer("0711000033", (int) total + 1000, 0);
-        assertNotNull(billPaymentService.paymentNote(bill.getUid(), note("deni", c, PIN)).getData());
+        assertThrows(BusinessException.class,
+                () -> billPaymentService.paymentNote(bill.getUid(), note("deni", c, PIN)),
+                "deni is refused (owner, 2026-12-03)");
 
         PaymentNoteDTO cash = new PaymentNoteDTO();
         cash.setMethod("cash");
         assertNull(billPaymentService.paymentNote(bill.getUid(), cash).getData().getPaymentNoteMethod(), "cash is the default: no note");
-
-        assertNotNull(billPaymentService.paymentNote(bill.getUid(), note("deni", c, PIN)).getData());
-        receive("deni");
-        assertEquals(total, debtEntryRepository.balanceOf((String) c.get("uid")));
     }
 
     @Test

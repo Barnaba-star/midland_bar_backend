@@ -60,20 +60,7 @@ public class HqActivityService {
                     WHERE p.receivedAt >= :start AND p.receivedAt < :end AND (p.isActive IS NULL OR p.isActive = true)
                       AND LOWER(COALESCE(p.method, 'cash')) NOT IN %s {B}
                     GROUP BY p.branchUid, UPPER(COALESCE(p.method, 'CASH'))
-                    """.formatted(NOT_MONEY)),
-            new Source("DEBT", """
-                    SELECT p.uid, p.branchUid, p.billCode, p.method, p.amount, p.entryAt, p.entryByName
-                    FROM DebtEntry p
-                    WHERE p.kind = 'PAYMENT' AND p.entryAt >= :start AND p.entryAt < :end
-                      AND (p.isActive IS NULL OR p.isActive = true) {B}
-                    ORDER BY p.entryAt DESC
-                    """, """
-                    SELECT p.branchUid, UPPER(COALESCE(p.method, 'CASH')), SUM(COALESCE(p.amount, 0)), COUNT(p)
-                    FROM DebtEntry p
-                    WHERE p.kind = 'PAYMENT' AND p.entryAt >= :start AND p.entryAt < :end
-                      AND (p.isActive IS NULL OR p.isActive = true) {B}
-                    GROUP BY p.branchUid, UPPER(COALESCE(p.method, 'CASH'))
-                    """)
+                    """.formatted(NOT_MONEY))
     );
 
     @Transactional(readOnly = true)

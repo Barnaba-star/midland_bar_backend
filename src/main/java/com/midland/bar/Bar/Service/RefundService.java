@@ -61,6 +61,8 @@ public class RefundService {
         boolean credit = DebtService.METHOD.equals(method);
         if (!BillPaymentService.METHODS.contains(method) && !credit)
             return new Response<>("Unknown payment method: " + dto.getMethod());
+        if (credit && !DebtService.ENABLED)
+            return new Response<>(DebtService.OFF_MESSAGE);
         if (dto.getLines() == null || dto.getLines().isEmpty())
             return new Response<>("Choose what is given back");
 

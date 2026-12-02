@@ -85,31 +85,22 @@ class MoneyFlowTest {
     }
 
     @Test
-    void creditStaysWithinTheLimitAndPaymentsLowerIt() {
+    void madeniAreOff_noBillGoesOnCreditAndNoDebtIsTaken() {
         DebtCustomerDTO c = new DebtCustomerDTO();
         c.setName("test deni");
         c.setPhone("0799" + (System.nanoTime() % 1_000_000));
-        c.setCreditLimit(0);
+        c.setCreditLimit(100_000);
         String uid = (String) debtService.save(null, c, true).getData().get("uid");
 
         SalesOpened b = bill(1);
         int due = total(b);
-        assertThrows(Exception.class, () -> billPaymentService.payBill(pay(b, "deni", due, uid)), "no limit yet - no credit");
-
-        c.setCreditLimit(due);
-        debtService.save(uid, c, true);
-        assertNotNull(billPaymentService.payBill(pay(b, "deni", due, uid)).getData());
-        assertEquals((long) due, debtService.ledger(uid).getData().get("balance"));
-
-        SalesOpened b2 = bill(1);
-        assertThrows(Exception.class, () -> billPaymentService.payBill(pay(b2, "deni", total(b2), uid)), "past the limit");
+        assertNull(billPaymentService.payBill(pay(b, "deni", due, uid)).getData(), "deni is refused (owner, 2026-12-03)");
 
         DebtPaymentDTO p = new DebtPaymentDTO();
         p.setCustomerUid(uid);
         p.setMethod("cash");
-        p.setAmount(due);
-        assertNotNull(debtService.pay(p).getData());
-        assertEquals(0L, debtService.ledger(uid).getData().get("balance"));
+        p.setAmount(1000);
+        assertNull(debtService.pay(p).getData(), "no debt payments either");
     }
 
     @Test

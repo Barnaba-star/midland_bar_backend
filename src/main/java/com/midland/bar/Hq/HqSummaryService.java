@@ -102,18 +102,7 @@ public class HqSummaryService {
             put(rows, x[0], "openBillsAmount", num(x[2]));
         }
 
-        for (Object[] x : em.createQuery("""
-                SELECT e.branchUid, SUM(CASE WHEN e.kind = 'CHARGE' THEN e.amount ELSE -e.amount END) FROM DebtEntry e
-                GROUP BY e.branchUid
-                """, Object[].class).getResultList())
-            put(rows, x[0], "debtOutstanding", num(x[1]));
 
-        for (Object[] x : em.createQuery("""
-                SELECT e.branchUid, e.kind, SUM(e.amount) FROM DebtEntry e
-                WHERE e.entryAt >= :start AND e.entryAt < :end AND e.kind IN ('CHARGE', 'PAYMENT')
-                GROUP BY e.branchUid, e.kind
-                """, Object[].class).setParameter("start", start).setParameter("end", end).getResultList())
-            put(rows, x[0], "CHARGE".equals(x[1]) ? "debtCharged" : "debtCollected", num(x[2]));
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("system", HqKey.SYSTEM);
