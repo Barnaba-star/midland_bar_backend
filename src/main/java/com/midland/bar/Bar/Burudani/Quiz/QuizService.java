@@ -68,7 +68,7 @@ public class QuizService {
 
     /**
      * {title, prize, source API|MINE, amount 3..20 (API), category?, difficulty?,
-     * lang sw|en, options 2..15, seconds 5..300}. MINE starts empty - the owner
+     * lang sw|en, options 2..15, seconds 5..3600 (owner 2026-12-03: up to an hour)}. MINE starts empty - the owner
      * writes the questions (Kiswahili, up to 15 answers each).
      */
     @Transactional
@@ -81,8 +81,8 @@ public class QuizService {
         boolean swahili = !"en".equalsIgnoreCase(String.valueOf(b.get("lang")));
         if (!mine && (amount < 3 || amount > 20))
             return new Response<>("Idadi ya maswali iwe kati ya 3 na 20");
-        if (seconds < 5 || seconds > 300)
-            return new Response<>("Muda wa kila swali uwe kati ya sekunde 5 na 300");
+        if (seconds < 5 || seconds > 3600)
+            return new Response<>("Muda wa kila swali uwe kati ya sekunde 5 na saa 1 (dakika 60)");
         if (optionCount < 2 || optionCount > 15)
             return new Response<>("Majibu ya kuchagua yawe kati ya 2 na 15");
         Integer category = b.get("category") == null || b.get("category").toString().isBlank() ? null : num(b.get("category"), 0);
