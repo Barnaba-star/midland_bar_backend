@@ -119,6 +119,68 @@ public class CutService {
         return new Response<>(view(raw));
     }
 
+    @Data
+    public static class NewRequest {
+        /** Mahindi ya Bisi, Embe, Nyama ya Ngombe. */
+        private String name;
+        /** What it is bought in: Kilo, Lita, Mfuko, Kipande. */
+        private String unit;
+        /** Price of one unit (one kilo); 0 when not known yet. */
+        private Integer buyingPrice;
+        /** FOOD, JUICE, DRINK...; FOOD when left out. */
+        private String category;
+        private List<CutPiece> pieces;
+    }
+
+    /**
+     * Ongeza malighafi ya kugawanya (owner, 2026-12-03): from Kugawanya itself,
+     * a raw material and what it is split into in one step - Mahindi ya Bisi
+     * (Kilo) into Bakuli, Embe (Kilo) into Glasi. A stock item of that name
+     * already in the branch is used instead of a second one.
+     */
+    @Transactional
+    public Response<Map<String, Object>> create(NewRequest req) {
+        String branch = LoggerUser.getBranchUID();
+        if (branch == null)
+            return new Response<>("Choose a branch first");
+        String name = req == null || req.getName() == null ? "" : req.getName().trim();
+        if (name.isEmpty())
+            return new Response<>("Andika jina la malighafi, mfano Mahindi ya Bisi");
+        if (name.length() > 120)
+            return new Response<>("Jina ni refu mno");
+        String unit = req.getUnit() == null || req.getUnit().isBlank() ? "Kilo" : req.getUnit().trim();
+        if (unit.length() > 40)
+            return new Response<>("Kipimo cha kununulia ni kirefu mno");
+        if (req.getBuyingPrice() != null && req.getBuyingPrice() < 0)
+            return new Response<>("Bei ya kununua haiwezi kuwa hasi");
+        String category = "FOOD";
+        if (req.getCategory() != null && !req.getCategory().isBlank()) {
+            try {
+                category = com.midland.bar.Bar.Model.ProductCategory.valueOf(req.getCategory().trim().toUpperCase()).name();
+            } catch (IllegalArgumentException e) {
+                return new Response<>("Aina hii haijulikani: " + req.getCategory());
+            }
+        }
+        if (req.getPieces() == null || req.getPieces().stream().noneMatch(p -> p != null && p.getName() != null && !p.getName().isBlank()))
+            return new Response<>("Andika angalau kipande kimoja kinachotoka, mfano Bakuli");
+
+        BarServiceEntity raw = barServiceRepository.findStockItemByName(branch, name).stream().findFirst().orElse(null);
+        if (raw == null) {
+            BarServiceDTO dto = new BarServiceDTO();
+            dto.setKind("STOCK_ITEM");
+            dto.setCategory(category);
+            dto.setServiceName(name);
+            dto.setUnit(unit);
+            dto.setBuyingPrice(req.getBuyingPrice() == null ? 0 : req.getBuyingPrice());
+            dto.setUnitLadder(rawLadder(unit));
+            Response<BarServiceEntity> saved = barService.saveBarService(dto);
+            if (saved.getData() == null)
+                return new Response<>(saved.getMessage());
+            raw = saved.getData();
+        }
+        return setPieces(raw.getUid(), req.getPieces());
+    }
+
     /** Back to an ordinary stock item; its pieces stay as stock items of their own. */
     @Transactional
     public Response<Map<String, Object>> stopCutting(String rawUid) {

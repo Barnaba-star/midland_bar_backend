@@ -56,6 +56,13 @@ public class CutController {
         return cutService.setPieces(request == null ? null : request.getRawUid(), request == null ? null : request.getPieces());
     }
 
+    /** Kugawanya > Ongeza malighafi: a new raw material and its pieces in one step. */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('SAVE_SERVICE') or @authChecker.hasPermissionOrRoot('SAVE_STORE')")
+    @PostMapping("/new")
+    public Response<Map<String, Object>> create(@RequestBody CutService.NewRequest request) {
+        return cutService.create(request);
+    }
+
     @PreAuthorize("@authChecker.hasPermissionOrRoot('SAVE_SERVICE')")
     @PostMapping("/stop/{rawUid}")
     public Response<Map<String, Object>> stop(@PathVariable String rawUid) {

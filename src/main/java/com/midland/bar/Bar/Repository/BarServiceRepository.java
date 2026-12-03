@@ -46,6 +46,10 @@ public interface BarServiceRepository extends JpaRepository<BarServiceEntity, St
     @Query("SELECT s FROM BarServiceEntity s WHERE s.isActive = true AND s.cutSource = true AND s.branchUid = :branchUID ORDER BY s.serviceName")
     List<BarServiceEntity> findCutSources(@Param("branchUID") String branchUID);
 
+    /** An active stock item of the branch by its name, any case. */
+    @Query("SELECT s FROM BarServiceEntity s WHERE s.isActive = true AND s.kind = 'STOCK_ITEM' AND LOWER(s.serviceName) = LOWER(:name) AND s.branchUid = :branchUID")
+    List<BarServiceEntity> findStockItemByName(@Param("branchUID") String branchUID, @Param("name") String name);
+
     /** The pieces one of those is cut into. */
     @Query("SELECT s FROM BarServiceEntity s WHERE s.isActive = true AND s.cutFromUid = :rawUid AND s.branchUid = :branchUID ORDER BY s.serviceName")
     List<BarServiceEntity> findCutPieces(@Param("rawUid") String rawUid, @Param("branchUID") String branchUID);
