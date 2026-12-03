@@ -40,6 +40,7 @@ class CutNewRawTest {
     @Autowired StaffSellService staffSellService;
     @Autowired BarServiceRepository barServiceRepository;
     @Autowired com.midland.bar.Bar.Service.WorkShiftService workShiftService;
+    @Autowired com.midland.bar.Bar.Catalog.CatalogItemRepository catalogRepository;
 
     @BeforeEach
     void setUp() {
@@ -151,6 +152,46 @@ class CutNewRawTest {
         assertNotNull(cutService.cut(cut).getData());
         assertEquals(10000, barServiceRepository.findById(rawUid).orElseThrow().getStockQuantity());
         assertEquals(40, barServiceRepository.findById(piece).orElseThrow().getStockQuantity());
+    }
+
+    @Test
+    void everyStoreMalighafiShowsInKugawanya() {
+        BarServiceDTO dto = new BarServiceDTO();
+        dto.setKind("STOCK_ITEM");
+        dto.setCategory("FOOD");
+        dto.setServiceName("Mahindi store test");
+        dto.setUnit("Kilo");
+        dto.setBuyingPrice(1500);
+        dto.setUnitLadder(CutService.rawLadder("Kilo"));
+        BarServiceEntity mahindi = barService.saveBarService(dto).getData();
+        assertNotNull(mahindi);
+        Map<String, Object> row = cutService.items().getData().stream()
+                .filter(i -> mahindi.getUid().equals(i.get("uid"))).findFirst().orElse(null);
+        assertNotNull(row, "a plain store item is listed in Kugawanya");
+        assertEquals(false, row.get("cutSource"));
+    }
+
+    @Test
+    void aMalighafiFromTheMainOfficeTakesItsNameAndUnit() {
+        com.midland.bar.Bar.Catalog.CatalogItem c = new com.midland.bar.Bar.Catalog.CatalogItem();
+        c.setName("Ulezi HQ test");
+        c.setCategory("KIPIMO");
+        c.setMethod("CUT");
+        c.setUnit("Kilo");
+        c = catalogRepository.save(c);
+        String cuid = c.getUid();
+        assertTrue(cutService.catalog().getData().stream().anyMatch(m -> cuid.equals(m.get("uid")) && Boolean.FALSE.equals(m.get("added"))));
+
+        CutService.NewRequest r = new CutService.NewRequest();
+        r.setCatalogUid(cuid);
+        r.setBuyingPrice(2000);
+        Map<String, Object> made = cutService.create(r).getData();
+        assertNotNull(made, cutService.create(r).getMessage());
+        assertEquals("Ulezi HQ test", made.get("name"));
+        assertEquals(1000, made.get("unitsPerPack"));
+        assertEquals(cuid, barServiceRepository.findById((String) made.get("uid")).orElseThrow().getCatalogUid());
+        assertTrue(cutService.catalog().getData().stream().anyMatch(m -> cuid.equals(m.get("uid")) && Boolean.TRUE.equals(m.get("added"))));
+        assertEquals(made.get("uid"), cutService.create(r).getData().get("uid"), "picked twice: still one");
     }
 
     @Test

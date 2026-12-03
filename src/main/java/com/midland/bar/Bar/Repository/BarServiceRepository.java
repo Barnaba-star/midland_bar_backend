@@ -50,6 +50,13 @@ public interface BarServiceRepository extends JpaRepository<BarServiceEntity, St
     @Query("SELECT s FROM BarServiceEntity s WHERE s.isActive = true AND s.kind = 'STOCK_ITEM' AND LOWER(s.serviceName) = LOWER(:name) AND s.branchUid = :branchUID")
     List<BarServiceEntity> findStockItemByName(@Param("branchUID") String branchUID, @Param("name") String name);
 
+    /**
+     * Every malighafi of the branch for Kugawanya (owner, 2026-12-03): stock
+     * items that are not themselves a piece - cut ones first.
+     */
+    @Query("SELECT s FROM BarServiceEntity s WHERE s.isActive = true AND s.kind = 'STOCK_ITEM' AND s.cutFromUid IS NULL AND s.branchUid = :branchUID ORDER BY CASE WHEN s.cutSource = true THEN 0 ELSE 1 END, s.serviceName")
+    List<BarServiceEntity> findRawMaterials(@Param("branchUID") String branchUID);
+
     /** The pieces one of those is cut into. */
     @Query("SELECT s FROM BarServiceEntity s WHERE s.isActive = true AND s.cutFromUid = :rawUid AND s.branchUid = :branchUID ORDER BY s.serviceName")
     List<BarServiceEntity> findCutPieces(@Param("rawUid") String rawUid, @Param("branchUID") String branchUID);

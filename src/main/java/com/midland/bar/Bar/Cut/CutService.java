@@ -43,6 +43,7 @@ public class CutService {
     private final StockCutRepository stockCutRepository;
     private final BarService barService;
     private final MoneyLock moneyLock;
+    private final com.midland.bar.Bar.Catalog.CatalogItemRepository catalogRepository;
 
     /** The ladder of a raw item bought in [unit]: grams under a kilo, else just the unit. */
     public static List<LadderLevel> rawLadder(String unit) {
@@ -163,6 +164,44 @@ public class CutService {
         /** FOOD, JUICE, DRINK...; FOOD when left out. */
         private String category;
         private List<CutPiece> pieces;
+        /** Picked from the main office's malighafi (Mipangilio > Catalog > Kipimo, Kukata): name and unit come from there. */
+        private String catalogUid;
+    }
+
+    /**
+     * The main office's malighafi (catalog vipimo that are cut) for a branch to
+     * pick in Ongeza malighafi (owner, 2026-12-03), with whether it has it.
+     */
+    public ResponseList<Map<String, Object>> catalog() {
+        String branch = LoggerUser.getBranchUID();
+        if (branch == null)
+            return new ResponseList<>("Choose a branch first");
+        Set<String> have = new HashSet<>();
+        for (BarServiceEntity s : barServiceRepository.findFromCatalog(branch))
+            if (Boolean.TRUE.equals(s.getCutSource()))
+                have.add(s.getCatalogUid());
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (com.midland.bar.Bar.Catalog.CatalogItem c : catalogRepository.findAllSorted()) {
+            if (!"KIPIMO".equals(c.getCategory()) || "LADDER".equals(c.getMethod()))
+                continue;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("uid", c.getUid());
+            m.put("name", c.displayName());
+            m.put("unit", c.getUnit() == null ? "Kilo" : c.getUnit());
+            m.put("added", have.contains(c.getUid()));
+            out.add(m);
+        }
+        return new ResponseList<>(out);
+    }
+
+    /** A stock item cut with no pieces yet: it waits in Kugawanya for its Huduma. */
+    @Transactional
+    public void markCutSource(String uid) {
+        barServiceRepository.findBarServiceByUID(uid, LoggerUser.getBranchUID()).ifPresent(raw -> {
+            raw.setCutSource(true);
+            raw.update();
+            barServiceRepository.save(raw);
+        });
     }
 
     /**
@@ -176,6 +215,16 @@ public class CutService {
         String branch = LoggerUser.getBranchUID();
         if (branch == null)
             return new Response<>("Choose a branch first");
+        com.midland.bar.Bar.Catalog.CatalogItem fromCatalog = null;
+        if (req != null && req.getCatalogUid() != null && !req.getCatalogUid().isBlank()) {
+            fromCatalog = catalogRepository.findById(req.getCatalogUid())
+                    .filter(c -> Boolean.TRUE.equals(c.getIsActive()) && "KIPIMO".equals(c.getCategory()))
+                    .orElse(null);
+            if (fromCatalog == null)
+                return new Response<>("Malighafi hii haipo kwenye Mipangilio");
+            req.setName(fromCatalog.displayName());
+            req.setUnit(fromCatalog.getUnit() == null ? "Kilo" : fromCatalog.getUnit());
+        }
         String name = req == null || req.getName() == null ? "" : req.getName().trim();
         if (name.isEmpty())
             return new Response<>("Andika jina la malighafi, mfano Mahindi ya Bisi");
@@ -195,7 +244,11 @@ public class CutService {
             }
         }
 
-        BarServiceEntity raw = barServiceRepository.findStockItemByName(branch, name).stream().findFirst().orElse(null);
+        final String catalogUid = fromCatalog == null ? null : fromCatalog.getUid();
+        BarServiceEntity raw = catalogUid == null ? null : barServiceRepository.findFromCatalog(branch).stream()
+                .filter(s -> catalogUid.equals(s.getCatalogUid())).findFirst().orElse(null);
+        if (raw == null)
+            raw = barServiceRepository.findStockItemByName(branch, name).stream().findFirst().orElse(null);
         if (raw == null) {
             BarServiceDTO dto = new BarServiceDTO();
             dto.setKind("STOCK_ITEM");
@@ -208,6 +261,10 @@ public class CutService {
             if (saved.getData() == null)
                 return new Response<>(saved.getMessage());
             raw = saved.getData();
+        }
+        if (catalogUid != null && !catalogUid.equals(raw.getCatalogUid())) {
+            raw.setCatalogUid(catalogUid);
+            barServiceRepository.save(raw);
         }
         boolean anyPiece = req.getPieces() != null && req.getPieces().stream().anyMatch(p -> p != null
                 && ((p.getName() != null && !p.getName().isBlank()) || (p.getServiceUid() != null && !p.getServiceUid().isBlank())));
@@ -245,7 +302,9 @@ public class CutService {
         if (branch == null)
             return new ResponseList<>("Choose a branch first");
         List<Map<String, Object>> out = new ArrayList<>();
-        for (BarServiceEntity raw : barServiceRepository.findCutSources(branch))
+        // Every malighafi in the store shows here by itself (owner, 2026-12-03);
+        // one with no pieces yet waits for its Huduma to be picked.
+        for (BarServiceEntity raw : barServiceRepository.findRawMaterials(branch))
             out.add(view(raw));
         return new ResponseList<>(out);
     }
@@ -255,6 +314,7 @@ public class CutService {
         m.put("uid", raw.getUid());
         m.put("name", raw.getServiceName());
         m.put("code", raw.getServiceCode());
+        m.put("cutSource", Boolean.TRUE.equals(raw.getCutSource()));
         List<LadderLevel> ladder = UnitLadders.fromJson(raw.getUnitLadder());
         m.put("ladder", ladder);
         m.put("unit", raw.getUnit());
@@ -327,7 +387,7 @@ public class CutService {
                 .filter(s -> Boolean.TRUE.equals(s.getIsActive()) && Boolean.TRUE.equals(s.getCutSource()))
                 .orElse(null);
         if (raw == null)
-            return new Response<>("Kipimo hiki hakikatwi");
+            return new Response<>("Chagua kwanza vipande vya malighafi hii (Vipande > Chagua kutoka Huduma)");
         int used = req.getUnitsUsed() == null ? 0 : req.getUnitsUsed();
         List<LadderLevel> ladder = UnitLadders.fromJson(raw.getUnitLadder());
         int before = qty(raw);

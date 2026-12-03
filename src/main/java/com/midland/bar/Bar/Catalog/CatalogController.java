@@ -160,8 +160,8 @@ public class CatalogController {
                     return new Response<>(null, name + ": makadirio ya chini ni makubwa kuliko ya juu", ResponseStatus.WARNING);
                 pieces.add(new com.midland.bar.Bar.Cut.CutPiece(null, name, min, max));
             }
-            if (pieces.isEmpty())
-                return new Response<>(null, "Andika angalau aina moja ya kipande, mfano Mshikaki", ResponseStatus.WARNING);
+            // Pieces are optional (owner, 2026-12-03): each branch picks its
+            // own Huduma as the pieces in Kugawanya malighafi.
             item.setCutPieces(pieces);
             item.setLadder(new ArrayList<>());
         }
@@ -470,7 +470,9 @@ public class CatalogController {
             s.setCatalogUid(c.getUid());
             barServiceRepository.save(s);
         }
-        if (cut) {
+        if (cut && (c.getCutPieces() == null || c.getCutPieces().isEmpty())) {
+            cutService.markCutSource(s.getUid());
+        } else if (cut) {
             Response<Map<String, Object>> pieces = cutService.setPieces(s.getUid(), c.getCutPieces());
             if (pieces.getData() == null) {
                 r.put("ok", false);

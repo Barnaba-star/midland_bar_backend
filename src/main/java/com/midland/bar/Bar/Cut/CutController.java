@@ -56,6 +56,13 @@ public class CutController {
         return cutService.setPieces(request == null ? null : request.getRawUid(), request == null ? null : request.getPieces());
     }
 
+    /** The main office's malighafi a branch picks from in Ongeza malighafi. */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('SAVE_SERVICE') or @authChecker.hasPermissionOrRoot('SAVE_STORE')")
+    @GetMapping("/catalog")
+    public ResponseList<Map<String, Object>> catalog() {
+        return cutService.catalog();
+    }
+
     /** Kugawanya > Ongeza malighafi: a new raw material and its pieces in one step. */
     @PreAuthorize("@authChecker.hasPermissionOrRoot('SAVE_SERVICE') or @authChecker.hasPermissionOrRoot('SAVE_STORE')")
     @PostMapping("/new")
