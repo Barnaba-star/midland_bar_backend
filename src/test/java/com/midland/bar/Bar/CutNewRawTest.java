@@ -101,13 +101,62 @@ class CutNewRawTest {
         assertEquals(1, service.getUnitsPerSale());
     }
 
+    @SuppressWarnings("unchecked")
     @Test
-    void aRawMaterialNeedsANameAndAPiece() {
+    void ulezIsAddedInTheStoreAndItsHudumaArePickedAsPieces() {
+        // Simamia Store > Ongeza malighafi: Ulezi, no pieces yet.
+        CutService.NewRequest r = new CutService.NewRequest();
+        r.setName("Ulezi test");
+        r.setUnit("Kilo");
+        r.setBuyingPrice(2500);
+        Map<String, Object> ulezi = cutService.create(r).getData();
+        assertNotNull(ulezi);
+        assertTrue(((List<?>) ulezi.get("pieces")).isEmpty());
+        String rawUid = (String) ulezi.get("uid");
+        assertTrue(cutService.items().getData().stream().anyMatch(i -> rawUid.equals(i.get("uid"))), "waits in Kugawanya");
+
+        // A Huduma already registered: Uji wa Ulezi.
+        BarServiceDTO s = new BarServiceDTO();
+        s.setKind("SERVICE");
+        s.setCategory("FOOD");
+        s.setServiceName("Uji wa Ulezi test");
+        s.setPrice(500);
+        s.setStockSource("NONE");
+        BarServiceEntity uji = barService.saveBarService(s).getData();
+        assertNotNull(uji);
+
+        // Kugawanya > Vipande: tap the Huduma.
+        Map<String, Object> view = cutService.setPieces(rawUid, List.of(new CutPiece(null, null, 3, 5, uji.getUid()))).getData();
+        assertNotNull(view);
+        List<Map<String, Object>> pieces = (List<Map<String, Object>>) view.get("pieces");
+        assertEquals(1, pieces.size());
+        assertEquals("Uji wa Ulezi test", pieces.get(0).get("name"));
+        String piece = (String) pieces.get(0).get("uid");
+        BarServiceEntity linked = barServiceRepository.findById(uji.getUid()).orElseThrow();
+        assertEquals(piece, linked.getStockSourceUid(), "Uji wa Ulezi sells from the piece");
+        assertEquals(1, linked.getUnitsPerSale());
+        assertEquals(1, ((List<?>) pieces.get(0).get("services")).size());
+
+        // Cook: 10 kilo of the 20 in the store gave 40.
+        BarServiceEntity raw = barServiceRepository.findById(rawUid).orElseThrow();
+        raw.setStockQuantity(20000);
+        barServiceRepository.save(raw);
+        CutService.CutRequest cut = new CutService.CutRequest();
+        cut.setRawUid(rawUid);
+        cut.setUnitsUsed(10000);
+        CutService.Count c = new CutService.Count();
+        c.setUid(piece);
+        c.setCount(40);
+        cut.setPieces(List.of(c));
+        assertNotNull(cutService.cut(cut).getData());
+        assertEquals(10000, barServiceRepository.findById(rawUid).orElseThrow().getStockQuantity());
+        assertEquals(40, barServiceRepository.findById(piece).orElseThrow().getStockQuantity());
+    }
+
+    @Test
+    void aRawMaterialNeedsAName() {
         CutService.NewRequest r = bisi();
         r.setName(" ");
-        assertNull(cutService.create(r).getData());
-        r = bisi();
-        r.setPieces(List.of());
         assertNull(cutService.create(r).getData());
     }
 }

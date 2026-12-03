@@ -73,8 +73,19 @@ public class CutService {
             return new Response<>("Kipimo hakipo");
         List<CutPiece> wanted = new ArrayList<>();
         Set<String> names = new HashSet<>();
+        Map<String, BarServiceEntity> services = new HashMap<>();
         for (CutPiece p : pieces == null ? List.<CutPiece>of() : pieces) {
             String name = p == null || p.getName() == null ? "" : p.getName().trim();
+            BarServiceEntity sold = null;
+            if (p != null && p.getServiceUid() != null && !p.getServiceUid().isBlank()) {
+                sold = barServiceRepository.findBarServiceByUID(p.getServiceUid(), branch)
+                        .filter(s -> Boolean.TRUE.equals(s.getIsActive()) && ServiceKind.of(s.getKind()) == ServiceKind.SERVICE)
+                        .orElse(null);
+                if (sold == null)
+                    return new Response<>("Huduma uliyochagua haipo");
+                if (name.isEmpty())
+                    name = sold.getServiceName();
+            }
             if (name.isEmpty())
                 continue;
             if (!names.add(name.toLowerCase()))
@@ -83,7 +94,9 @@ public class CutService {
             Integer max = p.getMax() == null || p.getMax() <= 0 ? null : p.getMax();
             if (min != null && max != null && min > max)
                 return new Response<>(name + ": makadirio ya chini ni makubwa kuliko ya juu");
-            wanted.add(new CutPiece(p.getUid(), name, min, max));
+            wanted.add(new CutPiece(p.getUid(), name, min, max, sold == null ? null : sold.getUid()));
+            if (sold != null)
+                services.put(name.toLowerCase(), sold);
         }
         if (wanted.isEmpty())
             return new Response<>("Andika angalau aina moja ya kipande, mfano Mshikaki");
@@ -110,6 +123,26 @@ public class CutService {
             piece.setCutFromUid(raw.getUid());
             piece.setCutMin(p.getMin());
             piece.setCutMax(p.getMax());
+            BarServiceEntity sold = services.get(p.getName().toLowerCase());
+            if (sold != null) {
+                // The service now sells from this piece, one a sale. Stock it
+                // counted itself moves into the piece so nothing is lost.
+                if (Boolean.TRUE.equals(sold.getTrackStock()) && sold.getStockQuantity() != null && sold.getStockQuantity() > 0
+                        && !piece.getUid().equals(sold.getStockSourceUid())) {
+                    piece.setStockQuantity(qty(piece) + sold.getStockQuantity());
+                    sold.setStockQuantity(0);
+                }
+                sold.setTrackStock(false);
+                sold.setStockSourceUid(piece.getUid());
+                sold.setUnitsPerSale(1);
+                sold.setSaleUnitName(null);
+                sold.setSaleUnitCount(null);
+                sold.setPackUnit(null);
+                sold.setUnitsPerPack(1);
+                sold.setBuyingPrice(null);
+                sold.update();
+                barServiceRepository.save(sold);
+            }
             barServiceRepository.save(piece);
         }
         raw.setCutSource(true);
@@ -134,7 +167,7 @@ public class CutService {
 
     /**
      * Ongeza malighafi ya kugawanya (owner, 2026-12-03): from Kugawanya itself,
-     * a raw material and what it is split into in one step - Mahindi ya Bisi
+     * a raw material (and, if given, what it is split into) - Mahindi ya Bisi
      * (Kilo) into Bakuli, Embe (Kilo) into Glasi. A stock item of that name
      * already in the branch is used instead of a second one.
      */
@@ -161,8 +194,6 @@ public class CutService {
                 return new Response<>("Aina hii haijulikani: " + req.getCategory());
             }
         }
-        if (req.getPieces() == null || req.getPieces().stream().noneMatch(p -> p != null && p.getName() != null && !p.getName().isBlank()))
-            return new Response<>("Andika angalau kipande kimoja kinachotoka, mfano Bakuli");
 
         BarServiceEntity raw = barServiceRepository.findStockItemByName(branch, name).stream().findFirst().orElse(null);
         if (raw == null) {
@@ -178,7 +209,16 @@ public class CutService {
                 return new Response<>(saved.getMessage());
             raw = saved.getData();
         }
-        return setPieces(raw.getUid(), req.getPieces());
+        boolean anyPiece = req.getPieces() != null && req.getPieces().stream().anyMatch(p -> p != null
+                && ((p.getName() != null && !p.getName().isBlank()) || (p.getServiceUid() != null && !p.getServiceUid().isBlank())));
+        if (anyPiece)
+            return setPieces(raw.getUid(), req.getPieces());
+        // Registered from Simamia Store with no pieces yet: it waits in
+        // Kugawanya, where its Huduma are picked (owner, 2026-12-03).
+        raw.setCutSource(true);
+        raw.update();
+        barServiceRepository.save(raw);
+        return new Response<>(view(raw));
     }
 
     /** Back to an ordinary stock item; its pieces stay as stock items of their own. */
@@ -233,6 +273,10 @@ public class CutService {
             pm.put("min", p.getCutMin());
             pm.put("max", p.getCutMax());
             pm.put("cost", p.getBuyingPrice());
+            // The Huduma selling from this piece: Uji wa Ulezi.
+            pm.put("services", barServiceRepository.findDrawingOn(p.getUid(), raw.getBranchUid()).stream()
+                    .map(x -> Map.of("uid", x.getUid(), "name", x.getServiceName() == null ? "" : x.getServiceName()))
+                    .toList());
             pieces.add(pm);
         }
         m.put("pieces", pieces);

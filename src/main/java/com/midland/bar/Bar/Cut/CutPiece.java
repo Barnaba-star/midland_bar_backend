@@ -18,4 +18,13 @@ public class CutPiece {
     private String name;
     private Integer min;
     private Integer max;
+    /**
+     * Picked from the branch's Huduma (owner, 2026-12-03): Uji wa Ulezi is a
+     * piece of Ulezi - the service then sells from this piece's stock, one a sale.
+     */
+    private String serviceUid;
+
+    public CutPiece(String uid, String name, Integer min, Integer max) {
+        this(uid, name, min, max, null);
+    }
 }
