@@ -109,6 +109,9 @@ public class CatalogController {
             item.setFlavour(clean(body.getFlavour()));
             item.setSize(clean(body.getSize()));
             item.setCategory(category);
+            item.setBrand(clean(body.getBrand()));
+            item.setDrinkType(clean(body.getDrinkType()));
+            item.setTaste(clean(body.getTaste()));
             item.setUnit(clean(body.getUnit()));
             item.setPackUnit(null);
             item.setUnitsPerPack(1);
@@ -132,6 +135,9 @@ public class CatalogController {
         item.setFlavour(clean(body.getFlavour()));
         item.setSize(clean(body.getSize()));
         item.setCategory(CATEGORIES.contains(category) ? category : "DRINK");
+        item.setBrand(clean(body.getBrand()));
+        item.setDrinkType(clean(body.getDrinkType()));
+        item.setTaste(clean(body.getTaste()));
         item.setUnit(clean(body.getUnit()) == null ? "Chupa" : clean(body.getUnit()));
         item.setPackUnit(packUnit);
         item.setUnitsPerPack(packUnit == null ? 1 : perPack);
@@ -312,6 +318,9 @@ public class CatalogController {
             row.put("name", c.getName());
             row.put("flavour", c.getFlavour());
             row.put("size", c.getSize());
+            row.put("brand", c.getBrand());
+            row.put("drinkType", c.getDrinkType());
+            row.put("taste", c.getTaste());
             row.put("displayName", c.displayName());
             row.put("category", c.getCategory());
             row.put("groupUid", c.getGroupUid());

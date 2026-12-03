@@ -29,6 +29,18 @@ public class CatalogItem extends BaseEntity {
     @Column(name = "flavour", length = 80)
     private String flavour;
 
+    /** The maker's brand: Coca-Cola, Serengeti, Sunquick (owner, 2026-12-04). Optional. */
+    @Column(name = "brand", length = 80)
+    private String brand;
+
+    /** Aina ndogo inside the group: Beer, Soft Drink, Whisky, Juice... (owner, 2026-12-04). Optional. */
+    @Column(name = "drink_type", length = 60)
+    private String drinkType;
+
+    /** Maelezo ya ladha, in words a waiter can search ("ladha ya ndimu, chachu kidogo"). Optional. */
+    @Column(name = "taste", length = 500)
+    private String taste;
+
     /** Size on the label: 375ml, 500ml, 1L. Optional. */
     @Column(name = "size", length = 40)
     private String size;
