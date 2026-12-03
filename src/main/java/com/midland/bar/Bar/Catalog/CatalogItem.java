@@ -89,6 +89,10 @@ public class CatalogItem extends BaseEntity {
     @Column(name = "created_by", length = 64)
     private String createdBy;
 
+    /** Huduma: the group it sits in (Vinywaji, Chakula...) - see CatalogGroup. */
+    @Column(name = "group_uid", length = 64)
+    private String groupUid;
+
     /** The name a branch's product gets: "Castle Lite 500ml", "Savanna Dry". */
     public String displayName() {
         StringBuilder b = new StringBuilder(name == null ? "" : name.trim());

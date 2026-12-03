@@ -39,10 +39,14 @@ public class CatalogController {
     private final BarServiceRepository barServiceRepository;
     private final BarService barService;
     private final com.midland.bar.Bar.Cut.CutService cutService;
+    private final CatalogGroupRepository groupRepository;
 
     static final String KIPIMO = "KIPIMO";
     static final String MAPISHI = "MAPISHI";
     private static final Set<String> CATEGORIES = Set.of("DRINK", "JUICE", KIPIMO, MAPISHI);
+    /** Huduma that are not drinks (owner, 2026-12-03): only a selling price at the branch. */
+    static final Set<String> PLAIN = Set.of("FOOD", "SHISHA", "POOL");
+    static final Set<String> BASES = Set.of("DRINK", "JUICE", "FOOD", "SHISHA", "POOL");
 
     /** Everyone signed in reads it: the main office to edit, a branch to choose from. */
     @GetMapping("/items")
@@ -92,6 +96,32 @@ public class CatalogController {
             return saveKipimo(item, body);
         if (MAPISHI.equals(category))
             return saveMapishi(item, body);
+        // Huduma sit in a group (owner, 2026-12-03); the group says what kind they are.
+        CatalogGroup group = body.getGroupUid() == null ? null
+                : groupRepository.findById(body.getGroupUid()).filter(g -> Boolean.TRUE.equals(g.getIsActive())).orElse(null);
+        if (body.getGroupUid() != null && group == null)
+            return new Response<>(null, "Kundi hili halipo", ResponseStatus.WARNING);
+        if (group != null)
+            category = group.getBaseCategory();
+        item.setGroupUid(group == null ? null : group.getUid());
+        if (PLAIN.contains(category)) {
+            item.setName(body.getName().trim());
+            item.setFlavour(clean(body.getFlavour()));
+            item.setSize(clean(body.getSize()));
+            item.setCategory(category);
+            item.setUnit(clean(body.getUnit()));
+            item.setPackUnit(null);
+            item.setUnitsPerPack(1);
+            item.setBarcode(barcode);
+            item.setPackBarcode(null);
+            item.setQrCode(qrCode);
+            item.setMethod(null);
+            item.setLadder(new ArrayList<>());
+            item.setCutPieces(new ArrayList<>());
+            item.setRecipe(new ArrayList<>());
+            log.info(LoggerUser.getEmail() + " saved catalog huduma " + item.displayName() + " (" + category + ")");
+            return new Response<>(catalogRepository.save(item));
+        }
 
         String packUnit = clean(body.getPackUnit());
         Integer perPack = body.getUnitsPerPack();
@@ -158,7 +188,11 @@ public class CatalogController {
                 Integer max = p.getMax() == null || p.getMax() <= 0 ? null : p.getMax();
                 if (min != null && max != null && min > max)
                     return new Response<>(null, name + ": makadirio ya chini ni makubwa kuliko ya juu", ResponseStatus.WARNING);
-                pieces.add(new com.midland.bar.Bar.Cut.CutPiece(null, name, min, max));
+                String svc = clean(p.getServiceCatalogUid());
+                if (svc != null && catalogRepository.findById(svc).filter(x -> Boolean.TRUE.equals(x.getIsActive())
+                        && !KIPIMO.equals(x.getCategory())).isEmpty())
+                    return new Response<>(null, name + ": huduma uliyochagua haipo", ResponseStatus.WARNING);
+                pieces.add(new com.midland.bar.Bar.Cut.CutPiece(null, name, min, max, null, svc));
             }
             // Pieces are optional (owner, 2026-12-03): each branch picks its
             // own Huduma as the pieces in Kugawanya malighafi.
@@ -280,6 +314,7 @@ public class CatalogController {
             row.put("size", c.getSize());
             row.put("displayName", c.displayName());
             row.put("category", c.getCategory());
+            row.put("groupUid", c.getGroupUid());
             row.put("unit", c.getUnit());
             row.put("packUnit", c.getPackUnit());
             row.put("unitsPerPack", c.getUnitsPerPack());
@@ -374,6 +409,14 @@ public class CatalogController {
                 results.add(r);
                 continue;
             }
+            if (PLAIN.contains(c.getCategory())) {
+                BarServiceEntity existing = mine.get(c.getUid());
+                if (existing == null)
+                    existing = handMade(c);
+                addPlain(c, pick, existing, r);
+                results.add(r);
+                continue;
+            }
             if (pick.getPrice() == null || pick.getPrice() <= 0 || pick.getBuyingPrice() == null || pick.getBuyingPrice() <= 0) {
                 r.put("ok", false);
                 r.put("message", "Weka bei ya kuuza na ya kununua");
@@ -428,7 +471,57 @@ public class CatalogController {
             results.add(r);
         }
         log.info(LoggerUser.getEmail() + " took " + results.size() + " catalog drink(s) into branch " + LoggerUser.getBranchUID());
+        // Mgawanyo: a Huduma just taken sells from its piece where the branch has that malighafi.
+        cutService.syncFromCatalog();
         return new ResponseList<>(results);
+    }
+
+    /**
+     * A Huduma that is not a drink (Mishkaki ya Ngombe, Shisha ya Apple): a
+     * service with the branch's selling price only. Where Mgawanyo sends a
+     * piece to it, it sells from that piece (see CutService.syncFromCatalog).
+     */
+    private void addPlain(CatalogItem c, Pick pick, BarServiceEntity existing, Map<String, Object> r) {
+        if (pick.getPrice() == null || pick.getPrice() <= 0) {
+            r.put("ok", false);
+            r.put("message", "Weka bei ya kuuza");
+            return;
+        }
+        BarServiceDTO dto = new BarServiceDTO();
+        dto.setUid(existing == null ? null : existing.getUid());
+        dto.setServiceName(existing == null ? c.displayName() : existing.getServiceName());
+        dto.setDescription(existing == null ? c.getFlavour() : existing.getDescription());
+        dto.setKind("SERVICE");
+        dto.setCategory(ProductCategory.valueOf(c.getCategory()).name());
+        dto.setPrice(pick.getPrice());
+        dto.setUsageType(existing == null ? null : existing.getUsageType());
+        // An existing one keeps where it takes its stock from; a new one counts none.
+        if (existing != null && existing.getStockSourceUid() != null) {
+            dto.setStockSource(existing.getStockSourceUid());
+            dto.setUnitsPerSale(existing.getUnitsPerSale());
+            dto.setSaleUnitName(existing.getSaleUnitName());
+            dto.setSaleUnitCount(existing.getSaleUnitCount());
+        } else if (existing != null && Boolean.TRUE.equals(existing.getTrackStock())) {
+            dto.setStockSource("SELF");
+            dto.setBuyingPrice(existing.getBuyingPrice() == null ? 0 : existing.getBuyingPrice());
+        } else {
+            dto.setStockSource("NONE");
+        }
+        dto.setBarcode(existing == null || existing.getBarcode() == null ? c.getBarcode() : existing.getBarcode());
+        Response<BarServiceEntity> saved = barService.saveBarService(dto);
+        if (saved.getData() == null) {
+            r.put("ok", false);
+            r.put("message", saved.getMessage());
+            return;
+        }
+        BarServiceEntity s = saved.getData();
+        if (!c.getUid().equals(s.getCatalogUid())) {
+            s.setCatalogUid(c.getUid());
+            barServiceRepository.save(s);
+        }
+        r.put("ok", true);
+        r.put("serviceUid", s.getUid());
+        r.put("updated", existing != null);
     }
 
     /**
@@ -473,7 +566,8 @@ public class CatalogController {
         if (cut && (c.getCutPieces() == null || c.getCutPieces().isEmpty())) {
             cutService.markCutSource(s.getUid());
         } else if (cut) {
-            Response<Map<String, Object>> pieces = cutService.setPieces(s.getUid(), c.getCutPieces());
+            Response<Map<String, Object>> pieces = cutService.setPieces(s.getUid(), c.getCutPieces().stream()
+                    .map(p -> new com.midland.bar.Bar.Cut.CutPiece(null, p.getName(), p.getMin(), p.getMax())).toList());
             if (pieces.getData() == null) {
                 r.put("ok", false);
                 r.put("message", pieces.getMessage());

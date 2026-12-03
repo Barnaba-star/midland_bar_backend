@@ -266,6 +266,12 @@ public class CutService {
             raw.setCatalogUid(catalogUid);
             barServiceRepository.save(raw);
         }
+        if (fromCatalog != null && !"LADDER".equals(fromCatalog.getMethod()) && !fromCatalog.getCutPieces().isEmpty()) {
+            raw.setCutSource(true);
+            barServiceRepository.save(raw);
+            syncFromCatalog();
+            return new Response<>(view(barServiceRepository.findBarServiceByUID(raw.getUid(), branch).orElse(raw)));
+        }
         boolean anyPiece = req.getPieces() != null && req.getPieces().stream().anyMatch(p -> p != null
                 && ((p.getName() != null && !p.getName().isBlank()) || (p.getServiceUid() != null && !p.getServiceUid().isBlank())));
         if (anyPiece)
@@ -294,6 +300,65 @@ public class CutService {
         return new Response<>(view(raw));
     }
 
+    // ---------------------------------------------------------------- Mgawanyo
+
+    /**
+     * Mipangilio > Mgawanyo (owner, 2026-12-03): the main office says how each
+     * malighafi is split and which Huduma each piece goes to. A branch's
+     * malighafi taken from there follows it by itself - new pieces appear,
+     * ranges change, and the branch's own service of that Huduma sells from
+     * the piece. Pieces the branch added itself stay as they are.
+     */
+    public void syncFromCatalog() {
+        String branch = LoggerUser.getBranchUID();
+        if (branch == null)
+            return;
+        Map<String, com.midland.bar.Bar.Catalog.CatalogItem> cut = new HashMap<>();
+        for (com.midland.bar.Bar.Catalog.CatalogItem c : catalogRepository.findAllSorted())
+            if ("KIPIMO".equals(c.getCategory()) && !"LADDER".equals(c.getMethod()) && !c.getCutPieces().isEmpty())
+                cut.put(c.getUid(), c);
+        if (cut.isEmpty())
+            return;
+        List<BarServiceEntity> mine = barServiceRepository.findFromCatalog(branch);
+        Map<String, BarServiceEntity> servicesByCatalog = new HashMap<>();
+        for (BarServiceEntity s : mine)
+            if (ServiceKind.of(s.getKind()) == ServiceKind.SERVICE)
+                servicesByCatalog.putIfAbsent(s.getCatalogUid(), s);
+        for (BarServiceEntity raw : mine) {
+            if (ServiceKind.of(raw.getKind()) != ServiceKind.STOCK_ITEM || raw.getCutFromUid() != null)
+                continue;
+            com.midland.bar.Bar.Catalog.CatalogItem c = cut.get(raw.getCatalogUid());
+            if (c == null)
+                continue;
+            try {
+                syncOne(raw, c, servicesByCatalog);
+            } catch (Exception e) {
+                log.warn("Mgawanyo of {} not applied: {}", raw.getServiceName(), e.getMessage());
+            }
+        }
+    }
+
+    private void syncOne(BarServiceEntity raw, com.midland.bar.Bar.Catalog.CatalogItem c, Map<String, BarServiceEntity> servicesByCatalog) {
+        List<BarServiceEntity> have = barServiceRepository.findCutPieces(raw.getUid(), raw.getBranchUid());
+        List<CutPiece> wanted = new ArrayList<>();
+        boolean needed = !Boolean.TRUE.equals(raw.getCutSource());
+        for (CutPiece cp : c.getCutPieces()) {
+            if (cp == null || cp.getName() == null || cp.getName().isBlank())
+                continue;
+            BarServiceEntity piece = have.stream().filter(h -> pieceName(h, raw).equalsIgnoreCase(cp.getName().trim())).findFirst().orElse(null);
+            BarServiceEntity sold = cp.getServiceCatalogUid() == null ? null : servicesByCatalog.get(cp.getServiceCatalogUid());
+            if (piece == null
+                    || !java.util.Objects.equals(piece.getCutMin(), cp.getMin())
+                    || !java.util.Objects.equals(piece.getCutMax(), cp.getMax())
+                    || (sold != null && !piece.getUid().equals(sold.getStockSourceUid())))
+                needed = true;
+            wanted.add(new CutPiece(piece == null ? null : piece.getUid(), cp.getName().trim(), cp.getMin(), cp.getMax(),
+                    sold == null ? null : sold.getUid()));
+        }
+        if (needed && !wanted.isEmpty())
+            setPieces(raw.getUid(), wanted);
+    }
+
     // ---------------------------------------------------------------- read
 
     /** Every cut item of the branch with its pieces and what is on hand. */
@@ -301,6 +366,7 @@ public class CutService {
         String branch = LoggerUser.getBranchUID();
         if (branch == null)
             return new ResponseList<>("Choose a branch first");
+        syncFromCatalog();
         List<Map<String, Object>> out = new ArrayList<>();
         // Every malighafi in the store shows here by itself (owner, 2026-12-03);
         // one with no pieces yet waits for its Huduma to be picked.

@@ -23,8 +23,18 @@ public class CutPiece {
      * piece of Ulezi - the service then sells from this piece's stock, one a sale.
      */
     private String serviceUid;
+    /**
+     * Mipangilio > Mgawanyo (owner, 2026-12-03): the main office's Huduma this
+     * piece goes to (Mshikaki -> Mshikaki Nyama ya Ngombe). A branch links its
+     * own service taken from that Huduma.
+     */
+    private String serviceCatalogUid;
 
     public CutPiece(String uid, String name, Integer min, Integer max) {
-        this(uid, name, min, max, null);
+        this(uid, name, min, max, null, null);
+    }
+
+    public CutPiece(String uid, String name, Integer min, Integer max, String serviceUid) {
+        this(uid, name, min, max, serviceUid, null);
     }
 }
