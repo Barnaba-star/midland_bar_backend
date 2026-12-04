@@ -42,7 +42,7 @@ public class CatalogImportService {
     private static final Pattern TRAILING_VOLUME = Pattern.compile("(?i)\\s+\\d+(?:[.,]\\d+)?\\s*(ml|cl|l|ltr)$");
 
     private static final class Drink {
-        String base, size, brand, type, flavour, taste, unit, packUnit, barcode;
+        String base, size, brand, type, flavour, taste, unit, packUnit, barcode, label;
         Integer perPack;
         Double ml;
         boolean juice;
@@ -78,6 +78,9 @@ public class CatalogImportService {
                 d.taste = cut(r.get("taste_description"), 500);
                 d.unit = unit(r.get("stock_unit"));
                 d.barcode = cut(r.get("barcode"), 64);
+                // The Excel's own Kubwa / Kati / Ndogo, when it has a Size_Label column.
+                String label = nz(r.get("size_label")).trim();
+                d.label = label.isEmpty() ? null : cut(label, 20);
                 byKey.put(key, d);
             }
             if (per > 1 && d.perPack == null) {
@@ -100,6 +103,8 @@ public class CatalogImportService {
             if (!Boolean.TRUE.equals(c.getIsActive()))
                 continue;
             have.add(nameKey(c.getName(), c.getSize()));
+            // The same drink under another size word ("Safari Lager Kubwa" vs "Kati") is still there.
+            have.add(drinkKey(c.getName(), c.getSize()));
             if (c.getBarcode() != null)
                 haveCodes.add(c.getBarcode());
         }
@@ -111,12 +116,14 @@ public class CatalogImportService {
             int n = same.size();
             for (int i = 0; i < n; i++) {
                 Drink d = same.get(i);
-                String name = cut(d.base + suffix(i, n, d.size), 120);
-                if (have.contains(nameKey(name, d.size)) || (d.barcode != null && haveCodes.contains(d.barcode))) {
+                String name = cut(d.base + (d.label != null ? " " + d.label : suffix(i, n, d.size)), 120);
+                if (have.contains(nameKey(name, d.size)) || have.contains(drinkKey(d.base, d.size))
+                        || (d.barcode != null && haveCodes.contains(d.barcode))) {
                     skipped++;
                     continue;
                 }
                 have.add(nameKey(name, d.size));
+                have.add(drinkKey(d.base, d.size));
                 if (d.barcode != null)
                     haveCodes.add(d.barcode);
                 CatalogItem c = new CatalogItem();
@@ -165,10 +172,21 @@ public class CatalogImportService {
         return size == null && n > 3 ? " Kati " + i : " Kati";
     }
 
-    /** "Safari Lager Lager" -> "Safari Lager"; "Real Tropical 200ml" -> "Real Tropical". */
+    /** A drink by its name without the size word, and its volume in ml - the same drink whatever it is called. */
+    static String drinkKey(String name, String size) {
+        Double ml = ml(size);
+        return "drink|" + baseName(name).toLowerCase(Locale.ROOT) + "|" + (ml == null ? nz(size).trim().toLowerCase(Locale.ROOT) : String.valueOf(ml.intValue()));
+    }
+
+    private static final Pattern SIZE_WORD = Pattern.compile("(?i)\\s+(kubwa|kati|ndogo)(\\s+\\d+)?$");
+    private static final Pattern PAREN_TAIL = Pattern.compile("\\s*\\([^)]*\\)\\s*$");
+
+    /** "Safari Lager Lager" -> "Safari Lager"; "Real Tropical 200ml" -> "Real Tropical"; "Safari Lager Kati (500ml)" -> "Safari Lager". */
     static String baseName(String raw) {
         String s = nz(raw).trim().replaceAll("\\s+", " ");
+        s = PAREN_TAIL.matcher(s).replaceAll("").trim();
         s = TRAILING_VOLUME.matcher(s).replaceAll("").trim();
+        s = SIZE_WORD.matcher(s).replaceAll("").trim();
         String[] w = s.split(" ");
         if (w.length >= 2 && w[w.length - 1].equalsIgnoreCase(w[w.length - 2]))
             s = s.substring(0, s.length() - w[w.length - 1].length()).trim();
