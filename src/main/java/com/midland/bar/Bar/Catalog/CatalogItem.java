@@ -114,4 +114,36 @@ public class CatalogItem extends BaseEntity {
             b.append(' ').append(size.trim());
         return b.toString();
     }
+
+    /**
+     * Ladha na maelezo a branch's huduma starts with (owner, 2026-12-04): what
+     * Mipangilio already says, short - flavour, the first clause of the taste,
+     * brand and aina - so nobody types it again at the branch.
+     */
+    public String shortDescription() {
+        return shortDescription(flavour, taste, brand, drinkType);
+    }
+
+    public static String shortDescription(String flavour, String taste, String brand, String drinkType) {
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        java.util.function.Consumer<String> add = v -> {
+            if (v == null) return;
+            String t = v.trim();
+            if (t.isEmpty()) return;
+            for (String p : parts)
+                if (p.equalsIgnoreCase(t)) return;
+            parts.add(t);
+        };
+        add.accept(flavour);
+        if (taste != null && !taste.isBlank()) {
+            String first = taste.trim().split("[;.\\n]")[0].trim();
+            if (first.length() > 80) first = first.substring(0, 80).trim() + "…";
+            add.accept(first);
+        }
+        add.accept(brand);
+        add.accept(drinkType);
+        String out = String.join(" · ", parts);
+        if (out.length() > 250) out = out.substring(0, 249) + "…";
+        return out.isEmpty() ? null : out;
+    }
 }

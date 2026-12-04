@@ -445,7 +445,8 @@ public class CatalogController {
             BarServiceDTO dto = new BarServiceDTO();
             dto.setUid(existing == null ? null : existing.getUid());
             dto.setServiceName(existing == null ? c.displayName() : existing.getServiceName());
-            dto.setDescription(existing == null ? c.getFlavour() : existing.getDescription());
+            dto.setDescription(existing == null || existing.getDescription() == null || existing.getDescription().isBlank()
+                ? c.shortDescription() : existing.getDescription());
             dto.setKind("SERVICE");
             dto.setStockSource("SELF");
             dto.setCategory(ProductCategory.valueOf(c.getCategory() == null ? "DRINK" : c.getCategory()).name());
@@ -503,7 +504,8 @@ public class CatalogController {
         BarServiceDTO dto = new BarServiceDTO();
         dto.setUid(existing == null ? null : existing.getUid());
         dto.setServiceName(existing == null ? c.displayName() : existing.getServiceName());
-        dto.setDescription(existing == null ? c.getFlavour() : existing.getDescription());
+        dto.setDescription(existing == null || existing.getDescription() == null || existing.getDescription().isBlank()
+                ? c.shortDescription() : existing.getDescription());
         dto.setKind("SERVICE");
         dto.setCategory(ProductCategory.valueOf(c.getCategory()).name());
         dto.setPrice(pick.getPrice());
@@ -552,7 +554,8 @@ public class CatalogController {
         BarServiceDTO dto = new BarServiceDTO();
         dto.setUid(existing == null ? null : existing.getUid());
         dto.setServiceName(existing == null ? c.displayName() : existing.getServiceName());
-        dto.setDescription(existing == null ? c.getFlavour() : existing.getDescription());
+        dto.setDescription(existing == null || existing.getDescription() == null || existing.getDescription().isBlank()
+                ? c.shortDescription() : existing.getDescription());
         dto.setKind("STOCK_ITEM");
         dto.setCategory(existing == null || existing.getCategory() == null ? "FOOD" : existing.getCategory());
         // A store item the branch already has keeps its own measures, so the
@@ -645,7 +648,8 @@ public class CatalogController {
         BarServiceDTO dto = new BarServiceDTO();
         dto.setUid(existing == null ? null : existing.getUid());
         dto.setServiceName(existing == null ? c.displayName() : existing.getServiceName());
-        dto.setDescription(existing == null ? c.getFlavour() : existing.getDescription());
+        dto.setDescription(existing == null || existing.getDescription() == null || existing.getDescription().isBlank()
+                ? c.shortDescription() : existing.getDescription());
         dto.setKind("SERVICE");
         dto.setCategory(existing == null || existing.getCategory() == null ? "FOOD" : existing.getCategory());
         dto.setUnit(c.getUnit());
