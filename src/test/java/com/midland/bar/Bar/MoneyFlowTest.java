@@ -199,4 +199,18 @@ class MoneyFlowTest {
         assertEquals(new java.util.HashSet<>(expected), new java.util.HashSet<>(told));
         assertEquals(told.size(), new java.util.HashSet<>(told).size(), "one note each");
     }
+
+    @org.junit.jupiter.api.Test
+    void billOpensUnderTheOpenersInitialsWithNoCodeChosen() {
+        SalesOpened a = barService.saveOpenSale(new SaleOpenedDTO()).getData();
+        SalesOpened b = barService.saveOpenSale(new SaleOpenedDTO()).getData();
+        org.junit.jupiter.api.Assertions.assertNotNull(a.getSalesCode());
+        String prefix = a.getSalesCode().substring(0, a.getSalesCode().lastIndexOf('-') + 1);
+        org.junit.jupiter.api.Assertions.assertTrue(b.getSalesCode().startsWith(prefix));
+        org.junit.jupiter.api.Assertions.assertNotEquals(a.getSalesCode(), b.getSalesCode());
+        // A code already held is not given again.
+        SaleOpenedDTO same = new SaleOpenedDTO();
+        same.setSalesCode(a.getSalesCode());
+        org.junit.jupiter.api.Assertions.assertNotEquals(a.getSalesCode(), barService.saveOpenSale(same).getData().getSalesCode());
+    }
 }

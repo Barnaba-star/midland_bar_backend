@@ -87,7 +87,6 @@ public class BarService {
   private final com.midland.bar.Bar.Supplier.SupplierDeliveryItemRepository supplierDeliveryItemRepository;
   private final NotificationService notificationService;
   private final PlatformSettingService platformSettingService;
-  private final BillCodeService billCodeService;
   private final StaffCodeService staffCodeService;
   private final StaffOrderRepository staffOrderRepository;
   private final BillLineVoidRepository billLineVoidRepository;
@@ -1889,6 +1888,25 @@ public class BarService {
         return new Response<>(salesOpenedRepository.save(bill));
     }
 
+    /** "Barnaba Christopher" -> BC, "juma" -> J, an email -> its first letter; B when nothing. */
+    static String initials(String name) {
+        if (name == null)
+            return "B";
+        String n = name.contains("@") ? name.substring(0, name.indexOf('@')) : name;
+        java.util.List<String> words = new java.util.ArrayList<>();
+        for (String w : n.trim().split("[\\s._-]+")) {
+            String letters = w.replaceAll("[^\\p{L}]", "");
+            if (!letters.isEmpty())
+                words.add(letters);
+        }
+        if (words.isEmpty())
+            return "B";
+        StringBuilder b = new StringBuilder().append(Character.toUpperCase(words.get(0).charAt(0)));
+        if (words.size() > 1)
+            b.append(Character.toUpperCase(words.get(words.size() - 1).charAt(0)));
+        return b.toString();
+    }
+
     public Response<SalesOpened> saveOpenSale(SaleOpenedDTO saleOpenedDTO) {
         workShiftService.requireOpen();
         log.info(LoggerUser.getEmail() + " is Opening Sale");
@@ -1916,23 +1934,25 @@ public class BarService {
             wasAlreadyPaid = "PAID".equals(salesOpened.getPaymentStatus());
             salesOpened.update();
         } else {
-            // A new bill takes one of the codes from POS Setting that no
-            // unpaid bill is holding.
-            if (!billCodeService.isAvailable(saleOpenedDTO.getSalesCode())) {
-                if (!com.midland.bar.Utils.Offline.OfflineContext.isReplay())
-                    return new Response<>("Code " + saleOpenedDTO.getSalesCode() + " is not available - choose a free code");
-                // Opened offline on a code another till took meanwhile: the bill
-                // is real (it has drinks on it), so it takes a free code instead.
-                List<String> free = billCodeService.findAvailable().getData();
-                String uidPart = saleOpenedDTO.getClientUid() == null ? "X" : saleOpenedDTO.getClientUid().substring(0, 4).toUpperCase();
-                saleOpenedDTO.setSalesCode(free != null && !free.isEmpty() ? free.get(0) : saleOpenedDTO.getSalesCode() + "-" + uidPart);
-            }
             salesOpened = new SalesOpened();
             if (saleOpenedDTO.getClientUid() != null)
                 salesOpened.setUid(saleOpenedDTO.getClientUid());
             // Whose bill this is when no staff member is on it: the login at the till.
             String opener = LoggerUser.getEmail();
             String openerName = opener == null ? null : userRepository.findFullNameByLogin(opener);
+            // The code is the opener's initials and the next free number - BC-1, BC-2
+            // (owner, 2026-12-04: no Codes za Bill list, nothing to choose). A code a
+            // device gave the bill offline is kept while no open bill holds it.
+            String prefix = initials(openerName == null || openerName.isBlank() ? opener : openerName) + "-";
+            Set<String> held = new HashSet<>(salesOpenedRepository.findOpenBillCodes(LoggerUser.getBranchUIDOrMain()));
+            String asked = saleOpenedDTO.getSalesCode() == null ? null : saleOpenedDTO.getSalesCode().trim().toUpperCase();
+            if (asked == null || asked.isEmpty() || asked.length() > 30 || held.contains(asked)) {
+                int n = 1;
+                while (held.contains(prefix + n))
+                    n++;
+                asked = prefix + n;
+            }
+            saleOpenedDTO.setSalesCode(asked);
             salesOpened.setOpenedBy(opener);
             salesOpened.setOpenedByName(openerName == null || openerName.isBlank() ? opener : openerName);
             salesOpened.setCreatedAt(com.midland.bar.Utils.Offline.OfflineContext.today());
