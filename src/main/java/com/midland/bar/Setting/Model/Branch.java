@@ -70,6 +70,14 @@ public class Branch extends BaseEntity {
     @Column(name = "phone")
     private String phone;
 
+    /** Optional - printed on the receipt under the branch name (owner, 2026-12-04). */
+    @Column(name = "email", length = 120)
+    private String email;
+
+    /** The branch's own TIN, optional - on the receipt in place of the system-wide one. */
+    @Column(name = "tin", length = 40)
+    private String tin;
+
     /** ACTIVE, or BLOCKED by the main office (nobody in the branch can sign in or work). */
     @Column(name = "status")
     private String status;

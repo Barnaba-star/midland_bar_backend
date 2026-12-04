@@ -342,6 +342,7 @@ public class BillPaymentService {
         receipt.put("branchAddress", branch == null ? null : branch.getAddress());
         receipt.put("branchRegion", branch == null ? null : branch.getRegion());
         receipt.put("branchPhone", branch == null ? null : branch.getPhone());
+        receipt.put("branchEmail", branch == null ? null : branch.getEmail());
         receipt.put("status", bill.getPaymentStatus());
         long total = barSalesRepository.billTotal(bill.getUid());
         receipt.put("total", total);
@@ -356,6 +357,9 @@ public class BillPaymentService {
             receipt.put("taxVrn", st.getTaxVrn());
             receipt.put("efdSerial", st.getEfdSerial());
         });
+        // The branch's own TIN, when set, in place of the system-wide one.
+        if (branch != null && branch.getTin() != null && !branch.getTin().isBlank())
+            receipt.put("taxTin", branch.getTin());
         receipt.put("discountTotal", lines.stream().mapToInt(x -> x.get("discount") == null ? 0 : ((Number) x.get("discount")).intValue()).sum());
         // Given free as a customer's offer: one line under the items, with whose.
         List<com.midland.bar.Bar.Model.OfferUse> offers = offerUseRepository.ofBill(bill.getUid());

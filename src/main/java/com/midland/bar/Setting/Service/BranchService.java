@@ -156,6 +156,9 @@ public class BranchService {
                     branchDTO.getPhone()
             );
 
+            branch.setEmail(blankToNull(branchDTO.getEmail()));
+            branch.setTin(blankToNull(branchDTO.getTin()));
+
             branch.setRegion(
                     branchDTO.getRegion()
             );
@@ -396,4 +399,8 @@ public class BranchService {
         return new com.midland.bar.Utils.Responses.Response<>(branchRepository.save(branch));
     }
 
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
+    }
 }

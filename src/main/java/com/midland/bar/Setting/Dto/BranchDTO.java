@@ -25,6 +25,10 @@ public class BranchDTO {
     private String address;
     @NotBlank(message = "Phone Number is required")
     private String phone;
+    /** Optional. */
+    private String email;
+    /** Optional. */
+    private String tin;
     @NotBlank(message = "Status is required")
     private String status;
     @NotBlank(message = "Description is required")
