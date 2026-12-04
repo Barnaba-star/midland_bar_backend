@@ -398,8 +398,14 @@ public class BarService {
         log.info(LoggerUser.getEmail() + " Is Accessing Bar Services");
         Pageable pageable = PageRequest.of(page, size);
         try{
+            // "SERVICES:FOOD" - the services of one kind only, for Setting > Huduma's groups (owner, 2026-12-04).
+            String category = "";
+            if (filter != null && filter.startsWith("SERVICES:")) {
+                category = filter.substring("SERVICES:".length()).trim().toUpperCase();
+                filter = "SERVICES";
+            }
             Page<BarProjection> response = barServiceRepository.findBarServicePage(pageable, LoggerUser.getBranchUID(), lowStockLevel(), likePattern(search), "COUNTED".equals(filter),
-                    "SERVICES".equals(filter) ? "SERVICE" : "STOCK_ITEMS".equals(filter) ? "STOCK_ITEM" : "ALL");
+                    "SERVICES".equals(filter) ? "SERVICE" : "STOCK_ITEMS".equals(filter) ? "STOCK_ITEM" : "ALL", category);
             return new ResponsePage<>(response);
         }catch(Exception e){
             e.printStackTrace();

@@ -148,6 +148,7 @@ public interface BarServiceRepository extends JpaRepository<BarServiceEntity, St
              AND (:kind = 'ALL'
                   OR (:kind = 'STOCK_ITEM' AND s.kind = 'STOCK_ITEM')
                   OR (:kind = 'SERVICE' AND (s.kind IS NULL OR s.kind <> 'STOCK_ITEM')))
+             AND (:category = '' OR UPPER(COALESCE(s.category, 'DRINK')) = :category)
            ORDER BY s.category, s.serviceName
            """, countQuery = """
            SELECT COUNT(s) FROM BarServiceEntity s
@@ -159,13 +160,15 @@ public interface BarServiceRepository extends JpaRepository<BarServiceEntity, St
              AND (:kind = 'ALL'
                   OR (:kind = 'STOCK_ITEM' AND s.kind = 'STOCK_ITEM')
                   OR (:kind = 'SERVICE' AND (s.kind IS NULL OR s.kind <> 'STOCK_ITEM')))
+             AND (:category = '' OR UPPER(COALESCE(s.category, 'DRINK')) = :category)
            """)
     Page<BarProjection> findBarServicePage(
             Pageable pageable, @Param("branchUID") String branchUID,
             @Param("lowStockLevel") int lowStockLevel,
             @Param("search") String search,
             @Param("countedOnly") boolean countedOnly,
-            @Param("kind") String kind
+            @Param("kind") String kind,
+            @Param("category") String category
     );
 
     /** Every product of the branch, services and stock items - to read recipes (which dish draws on which stock). */
