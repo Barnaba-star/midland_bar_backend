@@ -47,7 +47,7 @@ public interface CommissionRepository extends JpaRepository<Commission, String> 
     Page<CommissionProjection> findCommissionPage(Pageable pageable, String branchUID);
 
     /*
-     * Every service in the branch, joined to its commission when it has
+     * Every service in the branch (not the deleted ones - owner, 2026-12-04), joined to its commission when it has
      * one - the Setting > Commission list, where the unconfigured ones are
      * the point of looking.
      */
@@ -71,6 +71,7 @@ public interface CommissionRepository extends JpaRepository<Commission, String> 
             LEFT JOIN BarServiceEntity src ON src.uid = s.stockSourceUid AND src.branchUid = s.branchUid
             LEFT JOIN Commission c ON c.barService = s AND c.isActive = true AND c.branchUid = s.branchUid
             WHERE s.branchUid = :branchUID
+              AND COALESCE(s.isActive, true) = true
               AND (s.kind IS NULL OR s.kind <> 'STOCK_ITEM')
               AND (:missingOnly = false OR c.uid IS NULL)
               AND (LOWER(s.serviceName) LIKE :search ESCAPE '\\'
@@ -82,6 +83,7 @@ public interface CommissionRepository extends JpaRepository<Commission, String> 
             SELECT COUNT(s) FROM BarServiceEntity s
             LEFT JOIN Commission c ON c.barService = s AND c.isActive = true AND c.branchUid = s.branchUid
             WHERE s.branchUid = :branchUID
+              AND COALESCE(s.isActive, true) = true
               AND (s.kind IS NULL OR s.kind <> 'STOCK_ITEM')
               AND (:missingOnly = false OR c.uid IS NULL)
               AND (LOWER(s.serviceName) LIKE :search ESCAPE '\\'
@@ -97,7 +99,8 @@ public interface CommissionRepository extends JpaRepository<Commission, String> 
     @Query("""
             SELECT COUNT(s) FROM BarServiceEntity s
             LEFT JOIN Commission c ON c.barService = s AND c.isActive = true AND c.branchUid = s.branchUid
-            WHERE s.branchUid = :branchUID AND (s.kind IS NULL OR s.kind <> 'STOCK_ITEM') AND c.uid IS NULL
+            WHERE s.branchUid = :branchUID AND COALESCE(s.isActive, true) = true
+              AND (s.kind IS NULL OR s.kind <> 'STOCK_ITEM') AND c.uid IS NULL
             """)
     long countWithoutCommission(@Param("branchUID") String branchUID);
 
