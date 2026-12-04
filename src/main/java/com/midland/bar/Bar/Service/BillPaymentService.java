@@ -324,9 +324,11 @@ public class BillPaymentService {
         }
 
         String branchName = null;
+        com.midland.bar.Setting.Model.Branch branch = null;
         try {
             User user = LoggerUser.getUser();
-            branchName = user.getBranch() == null ? null : user.getBranch().getBranchName();
+            branch = user.getBranch();
+            branchName = branch == null ? null : branch.getBranchName();
         } catch (Exception ignored) {
             // A receipt without the branch name is still a receipt.
         }
@@ -336,6 +338,10 @@ public class BillPaymentService {
         receipt.put("code", bill.getSalesCode());
         receipt.put("areaName", bill.getAreaName());
         receipt.put("branchName", branchName);
+        // Under the branch name on every slip: where it is and how to call it (owner, 2026-12-04).
+        receipt.put("branchAddress", branch == null ? null : branch.getAddress());
+        receipt.put("branchRegion", branch == null ? null : branch.getRegion());
+        receipt.put("branchPhone", branch == null ? null : branch.getPhone());
         receipt.put("status", bill.getPaymentStatus());
         long total = barSalesRepository.billTotal(bill.getUid());
         receipt.put("total", total);
