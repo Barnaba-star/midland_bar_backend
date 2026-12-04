@@ -16,4 +16,15 @@ public class AuthChecker {
                 .anyMatch(grantedAuthority -> grantedAuthority.getAuthority().equals(permission));
         return  isRoot || hasPermission;
     }
+
+    /** The permission, root, or one of these roles (e.g. the CEO may always remove a staff member - owner, 2026-12-04). */
+    public Boolean hasPermissionOrRole(String permission, String... roles) {
+        if (Boolean.TRUE.equals(hasPermissionOrRoot(permission)))
+            return true;
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null)
+            return false;
+        java.util.Set<String> wanted = java.util.Set.of(roles);
+        return authentication.getAuthorities().stream().anyMatch(a -> wanted.contains(a.getAuthority()));
+    }
 }

@@ -151,7 +151,7 @@ public class BarController {
     public Response<BarStaff> saveBarStaff(@RequestBody BarStaffDTO barStaffDTO){
         return barService.saveBarStaff(barStaffDTO);
     }
-    @PreAuthorize("@authChecker.hasPermissionOrRoot('DELETE_STAFF')")
+    @PreAuthorize("@authChecker.hasPermissionOrRole('DELETE_STAFF', 'CEO', 'DIRECTOR', 'ADMIN', 'MANAGER')")
     @PostMapping("/deleteBarStaff/{barStaffUID}")
     public Response<BarStaff> deleteBarStaff(@PathVariable String barStaffUID){
         return barService.deleteBarStaff(barStaffUID);
