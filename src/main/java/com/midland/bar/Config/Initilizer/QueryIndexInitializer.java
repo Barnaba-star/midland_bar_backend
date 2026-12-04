@@ -94,7 +94,15 @@ public class QueryIndexInitializer implements ApplicationRunner {
             new QueryIndex("idx_user_roles_user", "user_roles", "(user_uid)"),
             new QueryIndex("idx_role_permission_role", "role_permission", "(role_uid)"),
 
-            new QueryIndex("idx_notification_unread", "notifications", "(target_user_uid, is_read)")
+            new QueryIndex("idx_notification_unread", "notifications", "(target_user_uid, is_read)"),
+
+            // A branch's catalog drinks and barcode lookups (findFromCatalog,
+            // findByBarcode) - the catalog grew to ~9,000 drinks (2026-12-04).
+            new QueryIndex("idx_bar_services_branch_catalog", "bar_services", "(branch_uid, catalog_uid)"),
+            new QueryIndex("idx_bar_services_branch_barcode", "bar_services", "(branch_uid, barcode)"),
+            new QueryIndex("idx_drink_catalog_barcode", "drink_catalog", "(barcode)"),
+            new QueryIndex("idx_drink_catalog_pack_barcode", "drink_catalog", "(pack_barcode)"),
+            new QueryIndex("idx_drink_catalog_qr", "drink_catalog", "(qr_code)")
     );
 
     @Override

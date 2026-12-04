@@ -183,6 +183,10 @@ public interface BarServiceRepository extends JpaRepository<BarServiceEntity, St
     @Query("SELECT s FROM BarServiceEntity s WHERE s.branchUid = :branchUid AND s.isActive = true AND LOWER(TRIM(s.serviceName)) = :name AND (s.kind IS NULL OR s.kind <> 'STOCK_ITEM')")
     java.util.List<BarServiceEntity> findByNameIgnoreCase(@Param("branchUid") String branchUid, @Param("name") String name);
 
+    /** The branch's products made by hand (no catalog link) - read once to match a whole catalog in memory. */
+    @Query("SELECT s FROM BarServiceEntity s WHERE s.branchUid = :branchUid AND s.isActive = true AND s.catalogUid IS NULL")
+    java.util.List<BarServiceEntity> findHandMade(@Param("branchUid") String branchUid);
+
     /** Who already carries this barcode in the branch (owner, 2026-11-12). */
     @Query("SELECT s FROM BarServiceEntity s WHERE s.branchUid = :branchUid AND (s.barcode = :barcode OR s.packBarcode = :barcode OR s.qrCode = :barcode) AND s.isActive = true")
     java.util.List<BarServiceEntity> findByBarcode(@Param("branchUid") String branchUid, @Param("barcode") String barcode);

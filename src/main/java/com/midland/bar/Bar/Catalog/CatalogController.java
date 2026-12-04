@@ -307,6 +307,10 @@ public class CatalogController {
     @GetMapping("/forBranch")
     public ResponseList<Map<String, Object>> forBranch() {
         Map<String, BarServiceEntity> mine = mineByCatalog();
+        // The branch's hand-made products read once: matching ~9,000 catalog
+        // drinks one query at a time made this page fire ~40,000 queries and
+        // slowed the whole system (owner, 2026-12-04).
+        HandMadeIndex hand = new HandMadeIndex(barServiceRepository.findHandMade(LoggerUser.getBranchUID()));
         List<CatalogItem> all = catalogRepository.findAllSorted();
         Map<String, CatalogItem> byUid = new HashMap<>();
         for (CatalogItem c : all)
@@ -340,14 +344,14 @@ public class CatalogController {
                 List<String> missing = new ArrayList<>();
                 for (RecipePart p : c.getRecipe()) {
                     CatalogItem k = byUid.get(p.getKipimoUid());
-                    if (k == null || (mine.get(k.getUid()) == null && handMade(k) == null))
+                    if (k == null || (mine.get(k.getUid()) == null && hand.find(k) == null))
                         missing.add(k == null ? "?" : k.displayName());
                 }
                 row.put("missing", missing);
             }
             BarServiceEntity s = mine.get(c.getUid());
             if (s == null)
-                s = handMade(c);
+                s = hand.find(c);
             row.put("added", s != null);
             row.put("serviceUid", s == null ? null : s.getUid());
             row.put("price", s == null ? null : s.getPrice());
@@ -666,6 +670,43 @@ public class CatalogController {
         r.put("ok", true);
         r.put("serviceUid", s.getUid());
         r.put("updated", existing != null);
+    }
+
+    /** handMade, answered from one read of the branch's products instead of a query per drink. */
+    private static final class HandMadeIndex {
+        private final Map<String, List<BarServiceEntity>> byCode = new HashMap<>();
+        private final Map<String, List<BarServiceEntity>> byName = new HashMap<>();
+
+        HandMadeIndex(List<BarServiceEntity> services) {
+            for (BarServiceEntity s : services) {
+                for (String code : new String[]{s.getBarcode(), s.getPackBarcode(), s.getQrCode()})
+                    if (code != null)
+                        byCode.computeIfAbsent(code, k -> new ArrayList<>()).add(s);
+                if (s.getServiceName() != null && !"STOCK_ITEM".equals(s.getKind()))
+                    byName.computeIfAbsent(s.getServiceName().trim().toLowerCase(), k -> new ArrayList<>()).add(s);
+            }
+        }
+
+        BarServiceEntity find(CatalogItem c) {
+            boolean stockItem = KIPIMO.equals(c.getCategory());
+            java.util.function.Predicate<BarServiceEntity> kindOk = s ->
+                    (com.midland.bar.Bar.Model.ServiceKind.of(s.getKind()) == com.midland.bar.Bar.Model.ServiceKind.STOCK_ITEM) == stockItem;
+            for (String code : new String[]{c.getBarcode(), c.getPackBarcode(), c.getQrCode()}) {
+                if (code == null)
+                    continue;
+                for (BarServiceEntity s : byCode.getOrDefault(code, List.of()))
+                    if (kindOk.test(s))
+                        return s;
+            }
+            for (String name : new String[]{c.displayName(), c.getName()}) {
+                if (name == null || name.isBlank())
+                    continue;
+                for (BarServiceEntity s : byName.getOrDefault(name.trim().toLowerCase(), List.of()))
+                    if (kindOk.test(s))
+                        return s;
+            }
+            return null;
+        }
     }
 
     private BarServiceEntity handMade(CatalogItem c) {
