@@ -40,7 +40,7 @@ class StoreLocationTest {
         assertTrue(main.getMainStore());
         assertEquals(first.size(), service.list().getData().size(), "Main Store is made once, not every time");
 
-        StoreLocation bar = service.save(null, Map.of("name", "Stoo ya  Bar", "place", "Nyuma ya kaunta", "keeper", "Juma")).getData();
+        StoreLocation bar = service.save(null, Map.of("name", "Stoo ya  Bar", "place", "Nyuma ya kaunta")).getData();
         assertNotNull(bar);
         assertEquals("Stoo ya Bar", bar.getName());
         assertNull(service.save(null, Map.of("name", "stoo ya bar")).getData(), "same name twice is refused");

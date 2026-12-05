@@ -10,7 +10,8 @@ import lombok.Setter;
  * A place in a branch where goods are kept (owner, 2026-12-05): Main Store,
  * Stoo ya Bar, Freezer... Registered in Setting > Zaidi > Store. Every branch
  * has "Main Store" by default; it cannot be taken away. Stock does not point
- * here yet - that is the next step.
+ * here yet - that is the next step. Who keeps it is set on the user
+ * (Setting > Watumiaji), not here (owner, 2026-12-05).
  */
 @Entity
 @Getter
@@ -25,10 +26,6 @@ public class StoreLocation extends TenantEntity {
     /** Where it is: "Nyuma ya jiko", "Ghorofa ya kwanza". */
     @Column(name = "place", length = 120)
     private String place;
-
-    /** Who looks after it. */
-    @Column(name = "keeper", length = 80)
-    private String keeper;
 
     @Column(name = "description", length = 255)
     private String description;

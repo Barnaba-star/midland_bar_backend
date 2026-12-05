@@ -68,7 +68,6 @@ public class StoreLocationService {
         }
         store.setName(name);
         store.setPlace(cut(clean(body.get("place")), 120));
-        store.setKeeper(cut(clean(body.get("keeper")), 80));
         store.setDescription(cut(clean(body.get("description")), 255));
         StoreLocation saved = repository.save(store);
         log.info("{} saved store {} ({})", LoggerUser.getEmail(), name, saved.getUid());
