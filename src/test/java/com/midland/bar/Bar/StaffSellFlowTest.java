@@ -205,6 +205,22 @@ class StaffSellFlowTest {
     }
 
     @Test
+    void aLoginWithNoWaiterCodeSignsInByUsernameAndKeepsOneStaffRow() {
+        User user = userRepository.findByUsernameForAuthentication(LOGIN);
+        user.setPassword(passwordEncoder.encode("right-pass"));
+        userRepository.save(user);
+
+        assertNull(staffSellService.signInByLogin(login("wrong")).getData(), "a wrong password opens nothing");
+        Map<String, Object> first = staffSellService.signInByLogin(login("right-pass")).getData();
+        assertNotNull(first);
+        String code = (String) first.get("staffCode");
+        assertNotNull(code, "the login gets a staff code to sell under");
+        Map<String, Object> again = staffSellService.signInByLogin(login("right-pass")).getData();
+        assertEquals(first.get("uid"), again.get("uid"), "the same staff row every time, not a new one");
+        assertNotNull(staffSellService.findByCode(code).getData(), "their bills open as for a typed code");
+    }
+
+    @Test
     void summaryShowsEachStaffMembersTakingsByMethod() {
         newStaff(CODE);
         SalesOpened bill = open(CODE);

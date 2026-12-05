@@ -51,6 +51,7 @@ public class StaffSellService {
     /** For a shortage recorded with the handover; looked up late to keep the services' wiring simple. */
     private final org.springframework.beans.factory.ObjectProvider<BarService> barServiceProvider;
     private final LoyaltyService loyaltyService;
+    private final StaffCodeService staffCodeService;
 
     /** Roles whose login may take the screen back from Staff Sell to POS. */
     private static final Set<String> UNLOCK_ROLES = Set.of("ROOT", "STAFF", "DIRECTOR", "CEO", "MANAGER");
@@ -523,6 +524,51 @@ public class StaffSellService {
      * otherwise the message to show. Five wrong tries lock it for a minute.
      */
     private Object manager(String username, String password, String wrong) {
+        return login(username, password, wrong, UNLOCK_ROLES);
+    }
+
+    /**
+     * Mauzo ya Wahudumu by username (owner, 2026-12-05): a cashier, manager or
+     * any other login of this branch has no waiter code - they type their
+     * username and password and sell under their own staff row (made from the
+     * account the first time, as when they sell from POS). The answer is the
+     * same staff summary the code keypad gets, code included, so the app opens
+     * their bills exactly as for a code.
+     */
+    @org.springframework.transaction.annotation.Transactional
+    public Response<Map<String, Object>> signInByLogin(StaffSellUnlockDTO dto) {
+        if (com.midland.bar.Config.Security.StaffSession.active())
+            return new Response<>("Mhudumu aliyeingia kwa code hawezi kuingia kwa username hapa");
+        Object ok = login(dto.getUsername(), dto.getPassword(), "Username au neno la siri si sahihi", null);
+        if (!(ok instanceof User user))
+            return new Response<>((String) ok);
+        String branchUID = LoggerUser.getBranchUIDOrMain();
+        List<BarStaff> linked = barStaffRepository.findByUserUid(user.getUid(), branchUID);
+        BarStaff staff;
+        if (!linked.isEmpty()) {
+            staff = linked.get(0);
+        } else {
+            staff = new BarStaff();
+            staff.setUserUid(user.getUid());
+            staff.setFirstName(user.getFirstName() != null ? user.getFirstName() : user.getUsername());
+            staff.setMiddleName(user.getMiddleName());
+            staff.setLastName(user.getLastName());
+            staff.setPhoneNumber(user.getPhone());
+            staff.setGender(user.getGender());
+            staff.setDescription("Created from login " + user.getUsername() + " on Mauzo ya Wahudumu");
+            staff.setStaffCode(staffCodeService.nextCode(branchUID));
+            staff = barStaffRepository.save(staff);
+        }
+        if (staff.getStaffCode() == null || staff.getStaffCode().isBlank()) {
+            staff.setStaffCode(staffCodeService.nextCode(branchUID));
+            staff = barStaffRepository.save(staff);
+        }
+        log.info("{} opened Mauzo ya Wahudumu by username as staff {}", user.getUsername(), staff.getUid());
+        return new Response<>(summary(staff));
+    }
+
+    /** A login of this branch (roles null = any role), with the same lock after five wrong tries. */
+    private Object login(String username, String password, String wrong, Set<String> roles) {
         String key = LoggerUser.getBranchUIDOrMain();
         long now = java.time.Instant.now().getEpochSecond();
         long[] fails = unlockFails.get(key);
@@ -536,8 +582,8 @@ public class StaffSellService {
                 && Boolean.TRUE.equals(user.getIsActive())
                 && (Boolean.TRUE.equals(user.getIsRoot())
                     || (user.getBranch() != null && user.getBranch().getUid().equals(key)
-                        && user.getRoles() != null
-                        && user.getRoles().stream().anyMatch(r -> UNLOCK_ROLES.contains(r.getCode()))));
+                        && (roles == null || (user.getRoles() != null
+                            && user.getRoles().stream().anyMatch(r -> roles.contains(r.getCode()))))));
         if (!ok) {
             long[] f = unlockFails.merge(key, new long[]{1, 0}, (a, b) -> new long[]{a[0] + 1, a[1]});
             if (f[0] >= MAX_TRIES) {

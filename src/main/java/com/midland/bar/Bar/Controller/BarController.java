@@ -403,6 +403,13 @@ public class BarController {
         return staffSellService.unlock(dto);
     }
 
+    /** Mauzo ya Wahudumu: a cashier or manager with no waiter code signs in by username + password. */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('VIEW_SALES')")
+    @PostMapping("/staffSell/login")
+    public Response<java.util.Map<String, Object>> staffSellLogin(@Valid @RequestBody com.midland.bar.Bar.Dto.StaffSellUnlockDTO dto){
+        return staffSellService.signInByLogin(dto);
+    }
+
     /** Staff Sell keypad: forgot the code - a new one-time code + PIN, approved by a manager's login. */
     @PreAuthorize("@authChecker.hasPermissionOrRoot('VIEW_SALES')")
     @PostMapping("/staffSell/resetCode")
