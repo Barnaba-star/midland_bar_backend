@@ -15,6 +15,7 @@ import java.util.Map;
 public class StoreLocationController {
 
     private final StoreLocationService service;
+    private final StoreHandoverService handoverService;
 
     @PreAuthorize("@authChecker.hasPermissionOrRoot('VIEW_STORE')")
     @GetMapping("/storeLocations")
@@ -65,5 +66,26 @@ public class StoreLocationController {
     @PostMapping("/storeLocations/keepers/{userUid}")
     public Response<java.util.List<Map<String, Object>>> setKeeper(@PathVariable String userUid, @RequestBody Map<String, java.util.List<String>> body) {
         return service.setKeeper(userUid, body == null ? null : body.get("stores"));
+    }
+
+    /** Oda za wahudumu > Hesabu store: the keeper's count sheet. */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('RECEIVE_ORDERS') or @authChecker.hasPermissionOrRoot('VIEW_ORDERS')")
+    @GetMapping("/storeHandover/sheet")
+    public Response<Map<String, Object>> handoverSheet() {
+        return handoverService.sheet();
+    }
+
+    /** Tuma makabidhiano: {counts: {serviceUid: units}, note}. */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('RECEIVE_ORDERS') or @authChecker.hasPermissionOrRoot('VIEW_ORDERS')")
+    @PostMapping("/storeHandover")
+    public Response<StoreHandover> sendHandover(@RequestBody Map<String, Object> body) {
+        return handoverService.send(body);
+    }
+
+    /** Ripoti > Makabidhiano ya Store (manager). */
+    @PreAuthorize("@authChecker.hasPermissionOrRole('VIEW_STORE', 'CEO', 'DIRECTOR', 'ADMIN', 'MANAGER')")
+    @GetMapping("/storeHandover/list/{filter}")
+    public Response<java.util.List<Map<String, Object>>> handovers(@PathVariable String filter) {
+        return handoverService.list(filter);
     }
 }

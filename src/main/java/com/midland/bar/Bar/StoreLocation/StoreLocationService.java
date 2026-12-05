@@ -226,7 +226,7 @@ public class StoreLocationService {
     }
 
     /** What the signed-in keeper's stores hold: their names and item uid -> units. Null when they keep no store. */
-    public record KeeperStock(List<String> stores, Map<String, Integer> units) {}
+    public record KeeperStock(List<String> stores, Map<String, Integer> units, Set<String> placed, boolean holdsMain) {}
 
     @Transactional(readOnly = true)
     public KeeperStock stockOfSignedInKeeper(Collection<BarServiceEntity> items) {
@@ -251,13 +251,16 @@ public class StoreLocationService {
         if (theirs.isEmpty())
             return null;
         Map<String, Integer> others = new HashMap<>(), mine = new HashMap<>();
+        Set<String> placed = new HashSet<>();
         for (StoreLocationStock r : stockRepository.findAllInBranch(b)) {
             if (!live.containsKey(r.getStoreLocationUid()))
                 continue;
             int q = r.getQuantity() == null ? 0 : r.getQuantity();
             others.merge(r.getServiceUid(), q, Integer::sum);
-            if (theirs.contains(r.getStoreLocationUid()))
+            if (theirs.contains(r.getStoreLocationUid())) {
                 mine.merge(r.getServiceUid(), q, Integer::sum);
+                placed.add(r.getServiceUid());
+            }
         }
         Map<String, Integer> out = new HashMap<>();
         for (BarServiceEntity it : items) {
@@ -266,7 +269,7 @@ public class StoreLocationService {
             out.put(it.getUid(), q);
         }
         List<String> names = theirs.stream().map(u -> live.get(u).getName()).toList();
-        return new KeeperStock(names, out);
+        return new KeeperStock(names, out, placed, holdsMain);
     }
 
     // ---- Gawa mzigo: an item's stock split over the stores --------------------

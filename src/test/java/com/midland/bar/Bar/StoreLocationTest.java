@@ -25,6 +25,7 @@ class StoreLocationTest {
 
     @Autowired UserRepository userRepository;
     @Autowired StoreLocationService service;
+    @Autowired com.midland.bar.Bar.StoreLocation.StoreHandoverService handoverService;
     @Autowired com.midland.bar.Bar.Repository.BarServiceRepository barServiceRepository;
 
     @BeforeEach
@@ -143,5 +144,39 @@ class StoreLocationTest {
         var mine = service.stockOfSignedInKeeper(List.of(item));
         assertEquals(32, mine.units().get(item.getUid()), "their report: Stoo ya Counter 0 + Main Store 32");
         assertTrue(mine.stores().contains("Stoo ya Counter"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aKeeperCountsTheirStoreAndTheManagerReadsTheHandover() {
+        String branch = com.midland.bar.Config.Security.LoggerUser.getBranchUIDOrMain();
+        User keeper = userRepository.findAll().stream()
+                .filter(u -> u.getBranch() != null && branch.equals(u.getBranch().getUid()))
+                .findFirst().orElse(null);
+        org.junit.jupiter.api.Assumptions.assumeTrue(keeper != null, "needs a user in the local branch");
+        var item = barServiceRepository.findAll().stream()
+                .filter(x -> branch.equals(x.getBranchUid()) && !Boolean.FALSE.equals(x.getIsActive()))
+                .findFirst().orElseThrow();
+        item.setStockQuantity(30);
+        item.setTrackStock(true);
+        barServiceRepository.save(item);
+        StoreLocation counter = service.save(null, Map.of("name", "Stoo ya Hesabu")).getData();
+        service.setSplit(item.getUid(), Map.of(counter.getUid(), 12));
+        service.setKeeper(keeper.getUid(), List.of(counter.getUid()));
+
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(keeper, null, List.of()));
+        var lines = (List<Map<String, Object>>) handoverService.sheet().getData().get("lines");
+        Map<String, Object> line = lines.stream().filter(l -> item.getUid().equals(l.get("serviceUid"))).findFirst().orElseThrow();
+        assertEquals(12, line.get("expected"), "the system says 12 in their store");
+
+        assertNull(handoverService.send(Map.of("counts", Map.of())).getData(), "nothing counted, nothing sent");
+        var sent = handoverService.send(Map.of("counts", Map.of(item.getUid(), 10), "note", "2 zimevunjika")).getData();
+        assertNotNull(sent);
+        assertEquals(2, sent.getShortUnits());
+
+        var list = handoverService.list("TODAY").getData();
+        Map<String, Object> h = list.stream().filter(x -> sent.getUid().equals(x.get("uid"))).findFirst().orElseThrow();
+        assertEquals("2 zimevunjika", h.get("note"));
+        assertEquals(-2, ((List<Map<String, Object>>) h.get("lines")).get(0).get("diff"));
     }
 }
