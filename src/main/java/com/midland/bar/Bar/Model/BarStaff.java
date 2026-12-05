@@ -147,4 +147,15 @@ public class BarStaff extends TenantEntity {
     @com.fasterxml.jackson.annotation.JsonIgnore
     @Column(name = "app_token", length = 48)
     private String appToken;
+
+    /**
+     * Zamu (owner, 2026-12-05): "Naanza zamu" sets it, "Namaliza zamu" clears
+     * it - customers scanning a table or bill QR see them on duty or off.
+     * Null: never used the button (then a bill since yesterday counts, as before).
+     */
+    @Column(name = "on_duty")
+    private Boolean onDuty;
+
+    @Column(name = "duty_changed_at")
+    private java.time.LocalDateTime dutyChangedAt;
 }

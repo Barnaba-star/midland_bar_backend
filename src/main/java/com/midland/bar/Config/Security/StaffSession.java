@@ -29,6 +29,8 @@ public final class StaffSession {
             new Route("GET", Pattern.compile("^/bar/staffSell/[^/]+$")),
             new Route("GET", Pattern.compile("^/bar/live$")),
             new Route("POST", Pattern.compile("^/bar/staffSell/openBill$")),
+            // Naanza zamu / Namaliza zamu (owner, 2026-12-05).
+            new Route("POST", Pattern.compile("^/bar/staffSell/[^/]+/duty$")),
             // Handing a bill to a colleague going on with the customer.
             new Route("GET", Pattern.compile("^/bar/staffSell/colleagues$")),
             new Route("POST", Pattern.compile("^/bar/staffSell/transfer$")),

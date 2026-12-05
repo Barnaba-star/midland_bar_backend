@@ -39,6 +39,7 @@ class BarTableTest {
     @Autowired com.midland.bar.Bar.Repository.StaffOrderRepository staffOrderRepository;
     @Autowired UserRepository userRepository;
     @Autowired MockMvc mvc;
+    @Autowired com.midland.bar.Bar.Service.StaffSellService staffSellService;
     @Autowired com.midland.bar.Bar.Table.BillQrService billQrController;
 
     @BeforeEach
@@ -135,6 +136,24 @@ class BarTableTest {
         java.util.List<?> menu = (java.util.List<?>) tableService.customerView(t.getToken()).getData().get("menu");
         menu.forEach(m -> assertNotNull(((java.util.Map<?, ?>) m).get("available")));
         assertEquals("WRONG_PHONE_OR_PIN", actions.card(t.getToken(), java.util.Map.of("phone", "0700000001", "pin", "0000")).getMessage());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void naanzaZamuShowsTheWaiterToCustomersAndNamalizaHidesThem() {
+        var w = waiter();
+        String branch = com.midland.bar.Config.Security.LoggerUser.getBranchUIDOrMain();
+        var t = tableService.setCount(1).getData().get(0);
+        java.util.function.Supplier<Boolean> listed = () -> ((List<Map<String, Object>>) tableService.customerView(t.getToken()).getData().get("waiters"))
+                .stream().anyMatch(x -> w.getUid().equals(x.get("uid")));
+        assertFalse(listed.get(), "no bill, no zamu: not shown");
+        assertEquals(Boolean.TRUE, staffSellService.setDuty(w.getStaffCode(), true).getData().get("onDuty"));
+        assertTrue(listed.get(), "Naanza zamu: shown at once");
+        assertTrue(tableService.dutyOf(w.getUid()));
+        staffSellService.setDuty(w.getStaffCode(), false);
+        assertFalse(listed.get(), "Namaliza zamu: off");
+        assertFalse(tableService.dutyOf(w.getUid()));
+        assertNotNull(branch);
     }
 
     private com.midland.bar.Bar.Model.BarStaff waiter() {

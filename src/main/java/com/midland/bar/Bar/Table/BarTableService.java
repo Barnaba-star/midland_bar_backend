@@ -111,19 +111,23 @@ public class BarTableService {
      * those with a bill opened since yesterday in this branch - who is working
      * tonight, without a roster.
      */
+    /**
+     * Waiters at work: those who pressed "Naanza zamu" (owner, 2026-12-05);
+     * one who never used the button counts by a bill since yesterday, as
+     * before; one who pressed "Namaliza zamu" is off.
+     */
     List<Map<String, Object>> waitersOnDuty(String branchUid) {
-        List<String> uids = em.createQuery(
+        Set<String> withBills = new HashSet<>(em.createQuery(
                         "SELECT DISTINCT s.staffUid FROM SalesOpened s WHERE s.branchUid = :branch"
                                 + " AND s.staffUid IS NOT NULL AND s.createdAt >= :from", String.class)
                 .setParameter("branch", branchUid)
                 .setParameter("from", java.time.LocalDate.now().minusDays(1))
-                .getResultList();
-        if (uids.isEmpty())
-            return List.of();
+                .getResultList());
         List<Map<String, Object>> out = new ArrayList<>();
-        em.createQuery("SELECT b FROM BarStaff b WHERE b.uid IN :uids AND b.branchUid = :branch AND b.isActive = true",
+        em.createQuery("SELECT b FROM BarStaff b WHERE b.branchUid = :branch AND b.isActive = true"
+                                + " AND (b.onDuty = true OR (b.onDuty IS NULL AND b.uid IN :uids))",
                         com.midland.bar.Bar.Model.BarStaff.class)
-                .setParameter("uids", uids).setParameter("branch", branchUid)
+                .setParameter("uids", withBills.isEmpty() ? List.of("-") : withBills).setParameter("branch", branchUid)
                 .getResultList().forEach(b -> {
                     Map<String, Object> w = new LinkedHashMap<>();
                     w.put("uid", b.getUid());
@@ -133,6 +137,14 @@ public class BarTableService {
                 });
         out.sort(java.util.Comparator.comparing(m -> String.valueOf(m.get("name"))));
         return out;
+    }
+
+    /** A waiter's zamu for the customers: true at work, false off, null never set. */
+    public Boolean dutyOf(String staffUid) {
+        if (staffUid == null)
+            return null;
+        var b = em.find(com.midland.bar.Bar.Model.BarStaff.class, staffUid);
+        return b == null ? null : b.getOnDuty();
     }
 
     public Response<Map<String, Object>> customerView(String token) {
@@ -161,6 +173,7 @@ public class BarTableService {
             Map<String, Object> b = new LinkedHashMap<>();
             b.put("code", bill.getSalesCode());
             b.put("staffName", bill.getStaffName());
+            b.put("staffOnDuty", dutyOf(bill.getStaffUid()));
             b.put("open", "PENDING".equals(bill.getPaymentStatus()));
             view.put("bill", b);
         }

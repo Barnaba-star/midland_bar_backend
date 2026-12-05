@@ -277,6 +277,13 @@ public class BarController {
         return barService.findBillTransfers(filter);
     }
 
+    /** Staff Sell: {on: true|false} - Naanza zamu / Namaliza zamu (owner, 2026-12-05). */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('VIEW_SALES')")
+    @PostMapping("/staffSell/{staffCode}/duty")
+    public Response<java.util.Map<String, Object>> staffSellDuty(@PathVariable String staffCode, @RequestBody java.util.Map<String, Object> body){
+        return staffSellService.setDuty(staffCode, body != null && Boolean.TRUE.equals(body.get("on")));
+    }
+
     /** Staff Sell: the staff member behind a code, and their unpaid bills. */
     @PreAuthorize("@authChecker.hasPermissionOrRoot('VIEW_SALES')")
     @GetMapping("/staffSell/{staffCode}")

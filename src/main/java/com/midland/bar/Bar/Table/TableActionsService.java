@@ -417,6 +417,15 @@ public class TableActionsService {
         }
     }
 
+    private String waiterUidOf(String tableUid) {
+        if (tableUid != null && tableUid.startsWith(BillQrService.BILL_PREFIX))
+            return salesOpenedRepository.findById(tableUid.substring(BillQrService.BILL_PREFIX.length()))
+                    .map(com.midland.bar.Bar.Model.SalesOpened::getStaffUid).orElse(null);
+        return orderRepository.findForTable(tableUid, LocalDateTime.now().minusHours(CALL_HOURS)).stream()
+                .filter(o -> TableOrder.ACCEPTED.equals(o.getStatus()) && o.getStaffUid() != null)
+                .map(TableOrder::getStaffUid).findFirst().orElse(null);
+    }
+
     /** The waiter serving a table now: who took its latest order tonight. */
     private String waiterOf(String tableUid) {
         if (tableUid != null && tableUid.startsWith(BillQrService.BILL_PREFIX))
@@ -619,6 +628,8 @@ public class TableActionsService {
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("orders", out);
         res.put("waiter", waiterOf(t.getUid()));
+        // On duty or off, as they set it (owner, 2026-12-05).
+        res.put("waiterOnDuty", tableService.dutyOf(waiterUidOf(t.getUid())));
         return new Response<>(res);
     }
 

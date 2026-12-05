@@ -52,6 +52,7 @@ public class StaffSellService {
     private final org.springframework.beans.factory.ObjectProvider<BarService> barServiceProvider;
     private final LoyaltyService loyaltyService;
     private final StaffCodeService staffCodeService;
+    private final org.springframework.beans.factory.ObjectProvider<com.midland.bar.Bar.Table.BarTableService> tableServiceProvider;
 
     /** Roles whose login may take the screen back from Staff Sell to POS. */
     private static final Set<String> UNLOCK_ROLES = Set.of("ROOT", "STAFF", "DIRECTOR", "CEO", "MANAGER");
@@ -440,7 +441,30 @@ public class StaffSellService {
         s.put("photos", com.midland.bar.Bar.StaffPhoto.StaffPhotoController.urls(staff.photoList()));
         // Their area (VIP...): bills open there without asking.
         s.put("areaUid", staff.getAreaUid());
+        // Zamu: on duty or off, and since when (owner, 2026-12-05).
+        s.put("onDuty", Boolean.TRUE.equals(staff.getOnDuty()));
+        s.put("dutyChangedAt", staff.getDutyChangedAt());
         return s;
+    }
+
+    /**
+     * Naanza zamu / Namaliza zamu (owner, 2026-12-05): the waiter says they
+     * are at work or gone - the customers' window (table and bill QR) shows it.
+     */
+    public Response<Map<String, Object>> setDuty(String code, boolean on) {
+        com.midland.bar.Config.Security.StaffSession.requireOwnCode(code);
+        Optional<BarStaff> found = byCode(code);
+        if (found.isEmpty())
+            return new Response<>("No staff member has that code");
+        BarStaff staff = found.get();
+        staff.setOnDuty(on);
+        staff.setDutyChangedAt(java.time.LocalDateTime.now());
+        staff.update();
+        barStaffRepository.save(staff);
+        // Customers see it on their next load, not after the window's cache runs out.
+        tableServiceProvider.ifAvailable(com.midland.bar.Bar.Table.BarTableService::forgetViews);
+        log.info("{} {} zamu ({})", fullName(staff), on ? "started" : "ended", LoggerUser.getEmail());
+        return new Response<>(summary(staff));
     }
 
     public static String fullName(BarStaff staff) {
