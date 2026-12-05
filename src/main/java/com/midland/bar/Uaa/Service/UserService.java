@@ -245,8 +245,16 @@ public class UserService {
         return response;
     }
 
+    /** ROOT, DIRECTOR, ADMIN or STAFF: the only ones with bank details on their profile (owner, 2026-12-05). */
+    private boolean mainOffice() {
+        return Boolean.TRUE.equals(authChecker.hasPermissionOrRole("ROOT", "ROOT", "DIRECTOR", "ADMIN", "STAFF"));
+    }
+
     /** The caller's own, so a profile can show them without VIEW_USER. */
     public Response<BankDetailsDTO> findMyBankDetails() {
+        // Bank details are for the main office only (owner, 2026-12-05).
+        if (!mainOffice())
+            return new Response<>("NOT_ALLOWED");
         User caller = LoggerUser.getUser();
         Optional<User> user = userRepository.findById(caller.getUid());
         if (user.isEmpty()) {
@@ -273,6 +281,9 @@ public class UserService {
 
         User caller = LoggerUser.getUser();
         String target = userUID == null || userUID.isBlank() ? caller.getUid() : userUID;
+        // Only ROOT, DIRECTOR, ADMIN and STAFF see or set bank details (owner, 2026-12-05).
+        if (!mainOffice())
+            return data("NOT_ALLOWED");
 
         if (!target.equals(caller.getUid()) && !authChecker.hasPermissionOrRoot("SAVE_USER")) {
             return data("NOT_ALLOWED");
