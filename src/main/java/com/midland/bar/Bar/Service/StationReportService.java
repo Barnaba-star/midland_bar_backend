@@ -25,6 +25,8 @@ public class StationReportService {
 
     private final com.midland.bar.Bar.Repository.BarSalesRepository barSalesRepository;
     private final BarServiceRepository barServiceRepository;
+    /** A store keeper's report shows their own store (owner, 2026-12-05). */
+    private final com.midland.bar.Bar.StoreLocation.StoreLocationService storeLocationService;
 
     @Transactional(readOnly = true)
     public Response<Map<String, Object>> report(String filter, String wanted) {
@@ -65,6 +67,8 @@ public class StationReportService {
         // A stock item belongs to the station whose dishes draw on it (recipe), or - drinks that
         // are their own stock - to the station that pours it. Beside it: what it can still make.
         List<BarServiceEntity> products = barServiceRepository.findActiveOfBranch(branch);
+        // A keeper (COUNTER, CHEF... given a store) sees what is left in their own store.
+        var keeper = storeLocationService.stockOfSignedInKeeper(products);
         Map<String, List<Object[]>> uses = new HashMap<>(); // stock uid -> [dish name, units per sale, station]
         for (BarServiceEntity d : products) {
             if ("STOCK_ITEM".equals(d.getKind()) || d.getStockSourceUid() == null)
@@ -84,9 +88,11 @@ public class StationReportService {
             boolean ours = used.isEmpty()
                     ? stations.contains(OrderStation.forItem(s.getServiceName(), s.getCategory()))
                     : used.stream().anyMatch(u -> stations.contains((String) u[2]));
-            if (!ours)
+            // Whatever sits in a keeper's own store is theirs to see too.
+            if (!ours && !(keeper != null && keeper.units().getOrDefault(s.getUid(), 0) > 0))
                 continue;
-            int qty = s.getStockQuantity() == null ? 0 : s.getStockQuantity();
+            int qty = keeper != null ? keeper.units().getOrDefault(s.getUid(), 0)
+                    : (s.getStockQuantity() == null ? 0 : s.getStockQuantity());
             int perPack = s.getUnitsPerPack() == null || s.getUnitsPerPack() <= 0 ? 1 : s.getUnitsPerPack();
             long c = s.getBuyingPrice() == null ? 0 : Math.round((double) qty * s.getBuyingPrice() / perPack);
             long p = used.isEmpty() ? (long) qty * (s.getPrice() == null ? 0 : s.getPrice()) : 0;
@@ -97,7 +103,7 @@ public class StationReportService {
             Map<String, Object> r = merged.get(s.getServiceName());
             if (r == null) {
                 merged.put(s.getServiceName(), row("name", s.getServiceName(), "qty", (long) qty, "costValue", c, "sellValue", p,
-                        "canMake", String.join(" · ", makes)));
+                        "canMake", String.join(" · ", makes), "unitsPerPack", perPack, "packUnit", s.getPackUnit(), "unit", s.getUnit()));
             } else {
                 r.put("qty", (long) r.get("qty") + qty);
                 r.put("costValue", (long) r.get("costValue") + c);
@@ -123,7 +129,8 @@ public class StationReportService {
         out.put("from", range[0].toLocalDate().toString());
         out.put("to", range[1].minusDays(1).toLocalDate().toString());
         out.put("given", Map.of("orders", orders, "qty", givenQty, "value", givenValue, "lines", givenRows));
-        out.put("store", Map.of("qty", units, "costValue", cost, "sellValue", sell, "lines", stockRows));
+        out.put("store", Map.of("qty", units, "costValue", cost, "sellValue", sell, "lines", stockRows,
+                "stores", keeper == null ? List.of() : keeper.stores()));
         return new Response<>(out);
     }
 

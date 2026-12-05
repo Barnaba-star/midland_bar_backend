@@ -10,4 +10,7 @@ public interface StoreLocationStockRepository extends JpaRepository<StoreLocatio
 
     @Query("SELECT s FROM StoreLocationStock s WHERE s.branchUid = :b AND s.serviceUid = :service AND s.isActive = true")
     List<StoreLocationStock> findForService(@Param("b") String branchUid, @Param("service") String serviceUid);
+
+    @Query("SELECT s FROM StoreLocationStock s WHERE s.branchUid = :b AND s.isActive = true")
+    List<StoreLocationStock> findAllInBranch(@Param("b") String branchUid);
 }

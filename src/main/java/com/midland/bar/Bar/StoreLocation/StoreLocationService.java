@@ -225,6 +225,50 @@ public class StoreLocationService {
         }
     }
 
+    /** What the signed-in keeper's stores hold: their names and item uid -> units. Null when they keep no store. */
+    public record KeeperStock(List<String> stores, Map<String, Integer> units) {}
+
+    @Transactional(readOnly = true)
+    public KeeperStock stockOfSignedInKeeper(Collection<BarServiceEntity> items) {
+        String userUid;
+        try {
+            userUid = LoggerUser.getUser().getUid();
+        } catch (RuntimeException notAUser) {
+            return null;
+        }
+        String b = branch();
+        Map<String, StoreLocation> live = new HashMap<>();
+        repository.findAllInBranch(b).forEach(st -> live.put(st.getUid(), st));
+        Set<String> theirs = new LinkedHashSet<>();
+        boolean holdsMain = false;
+        for (StoreKeeper k : keeperRepository.findForUser(b, userUid)) {
+            StoreLocation st = live.get(k.getStoreLocationUid());
+            if (st == null)
+                continue;
+            theirs.add(st.getUid());
+            holdsMain |= Boolean.TRUE.equals(st.getMainStore());
+        }
+        if (theirs.isEmpty())
+            return null;
+        Map<String, Integer> others = new HashMap<>(), mine = new HashMap<>();
+        for (StoreLocationStock r : stockRepository.findAllInBranch(b)) {
+            if (!live.containsKey(r.getStoreLocationUid()))
+                continue;
+            int q = r.getQuantity() == null ? 0 : r.getQuantity();
+            others.merge(r.getServiceUid(), q, Integer::sum);
+            if (theirs.contains(r.getStoreLocationUid()))
+                mine.merge(r.getServiceUid(), q, Integer::sum);
+        }
+        Map<String, Integer> out = new HashMap<>();
+        for (BarServiceEntity it : items) {
+            int total = Math.max(0, it.getStockQuantity() == null ? 0 : it.getStockQuantity());
+            int q = mine.getOrDefault(it.getUid(), 0) + (holdsMain ? Math.max(0, total - others.getOrDefault(it.getUid(), 0)) : 0);
+            out.put(it.getUid(), q);
+        }
+        List<String> names = theirs.stream().map(u -> live.get(u).getName()).toList();
+        return new KeeperStock(names, out);
+    }
+
     // ---- Gawa mzigo: an item's stock split over the stores --------------------
 
     /**

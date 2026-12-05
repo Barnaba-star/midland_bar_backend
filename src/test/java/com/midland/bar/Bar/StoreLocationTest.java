@@ -140,5 +140,8 @@ class StoreLocationTest {
         rows = (List<Map<String, Object>>) service.split(item.getUid()).getData().get("stores");
         assertEquals(0, rows.stream().filter(r -> counter.getUid().equals(r.get("uid"))).findFirst().orElseThrow().get("quantity"));
         assertEquals(32, rows.stream().filter(r -> Boolean.TRUE.equals(r.get("mainStore"))).findFirst().orElseThrow().get("quantity"));
+        var mine = service.stockOfSignedInKeeper(List.of(item));
+        assertEquals(32, mine.units().get(item.getUid()), "their report: Stoo ya Counter 0 + Main Store 32");
+        assertTrue(mine.stores().contains("Stoo ya Counter"));
     }
 }
