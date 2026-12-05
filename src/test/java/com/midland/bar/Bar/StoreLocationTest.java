@@ -25,6 +25,7 @@ class StoreLocationTest {
 
     @Autowired UserRepository userRepository;
     @Autowired StoreLocationService service;
+    @Autowired com.midland.bar.Bar.Repository.BarServiceRepository barServiceRepository;
 
     @BeforeEach
     void signIn() {
@@ -48,5 +49,33 @@ class StoreLocationTest {
         assertNull(service.remove(main.getUid()).getData(), "Main Store cannot be deleted");
         assertEquals(Boolean.TRUE, service.remove(bar.getUid()).getData());
         assertTrue(service.list().getData().stream().noneMatch(s -> s.getUid().equals(bar.getUid())));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void gawaSplitsAnItemAndTheRestStaysInMainStore() {
+        String branch = com.midland.bar.Config.Security.LoggerUser.getBranchUIDOrMain();
+        var item = barServiceRepository.findAll().stream()
+                .filter(s -> branch.equals(s.getBranchUid()) && !Boolean.FALSE.equals(s.getIsActive()))
+                .findFirst().orElseThrow();
+        item.setStockQuantity(20);
+        barServiceRepository.save(item);
+        StoreLocation a = service.save(null, Map.of("name", "Store A")).getData();
+        StoreLocation b = service.save(null, Map.of("name", "Store B")).getData();
+
+        var before = (List<Map<String, Object>>) service.split(item.getUid()).getData().get("stores");
+        assertEquals(20, before.get(0).get("quantity"), "all of it in Main Store at first");
+
+        assertNull(service.setSplit(item.getUid(), Map.of(a.getUid(), 15, b.getUid(), 6)).getData(), "more than there is is refused");
+        var after = service.setSplit(item.getUid(), Map.of(a.getUid(), 5, b.getUid(), 3)).getData();
+        var rows = (List<Map<String, Object>>) after.get("stores");
+        Map<String, Object> main = rows.stream().filter(r -> Boolean.TRUE.equals(r.get("mainStore"))).findFirst().orElseThrow();
+        assertEquals(12, main.get("quantity"), "20 - 5 - 3 stays in Main Store");
+        assertEquals(5, rows.stream().filter(r -> a.getUid().equals(r.get("uid"))).findFirst().orElseThrow().get("quantity"));
+
+        service.remove(a.getUid());
+        var gone = (List<Map<String, Object>>) service.split(item.getUid()).getData().get("stores");
+        assertEquals(17, gone.stream().filter(r -> Boolean.TRUE.equals(r.get("mainStore"))).findFirst().orElseThrow().get("quantity"),
+                "a removed store's share goes back to Main Store");
     }
 }

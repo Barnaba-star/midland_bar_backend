@@ -39,4 +39,17 @@ public class StoreLocationController {
     public Response<Boolean> remove(@PathVariable String uid) {
         return service.remove(uid);
     }
+
+    /** Gawa mzigo: an item's stock in each store (Main Store = the rest). */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('VIEW_STORE')")
+    @GetMapping("/storeLocations/stock/{serviceUid}")
+    public Response<Map<String, Object>> split(@PathVariable String serviceUid) {
+        return service.split(serviceUid);
+    }
+
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('SAVE_STORE')")
+    @PostMapping("/storeLocations/stock/{serviceUid}")
+    public Response<Map<String, Object>> setSplit(@PathVariable String serviceUid, @RequestBody Map<String, Integer> body) {
+        return service.setSplit(serviceUid, body);
+    }
 }
