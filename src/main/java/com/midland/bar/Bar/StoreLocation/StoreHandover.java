@@ -53,4 +53,17 @@ public class StoreHandover extends TenantEntity {
 
     @Column(name = "note", length = 500)
     private String note;
+
+    /** SENT, then CONFIRMED by the manager - the system's stock set to what was counted. */
+    @Column(name = "status", length = 20)
+    private String status = "SENT";
+
+    @Column(name = "confirmed_by", length = 120)
+    private String confirmedBy;
+
+    @Column(name = "confirmed_at")
+    private LocalDateTime confirmedAt;
+
+    @Column(name = "manager_note", length = 500)
+    private String managerNote;
 }

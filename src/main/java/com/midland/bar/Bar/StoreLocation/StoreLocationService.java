@@ -272,6 +272,57 @@ public class StoreLocationService {
         return new KeeperStock(names, out, placed, holdsMain);
     }
 
+    /**
+     * A confirmed handover's correction in the keeper's own stores (owner,
+     * 2026-12-05): fewer found - their stores other than Main go down first
+     * (the rest is Main's, already out of the total); more found - it lands in
+     * their first store other than Main, or Main when Main is all they keep.
+     */
+    @Transactional
+    public void correctKeeperStores(String userUid, String itemUid, int change) {
+        if (change == 0 || userUid == null)
+            return;
+        String b = branch();
+        Map<String, StoreLocation> live = new HashMap<>();
+        repository.findAllInBranch(b).forEach(st -> live.put(st.getUid(), st));
+        List<String> theirs = new ArrayList<>();
+        for (StoreKeeper k : keeperRepository.findForUser(b, userUid)) {
+            StoreLocation st = live.get(k.getStoreLocationUid());
+            if (st != null && !Boolean.TRUE.equals(st.getMainStore()))
+                theirs.add(st.getUid());
+        }
+        if (theirs.isEmpty())
+            return;
+        List<StoreLocationStock> rows = stockRepository.findForService(b, itemUid);
+        if (change < 0) {
+            int left = -change;
+            for (StoreLocationStock r : rows) {
+                if (left <= 0)
+                    break;
+                if (!theirs.contains(r.getStoreLocationUid()))
+                    continue;
+                int have = r.getQuantity() == null ? 0 : r.getQuantity();
+                int take = Math.min(have, left);
+                if (take <= 0)
+                    continue;
+                r.setQuantity(have - take);
+                stockRepository.save(r);
+                left -= take;
+            }
+            return;
+        }
+        String target = theirs.get(0);
+        StoreLocationStock row = rows.stream().filter(r -> target.equals(r.getStoreLocationUid())).findFirst().orElse(null);
+        if (row == null) {
+            row = new StoreLocationStock();
+            row.setStoreLocationUid(target);
+            row.setServiceUid(itemUid);
+            row.setQuantity(0);
+        }
+        row.setQuantity((row.getQuantity() == null ? 0 : row.getQuantity()) + change);
+        stockRepository.save(row);
+    }
+
     // ---- Gawa mzigo: an item's stock split over the stores --------------------
 
     /**

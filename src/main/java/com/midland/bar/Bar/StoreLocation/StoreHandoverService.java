@@ -30,6 +30,7 @@ public class StoreHandoverService {
     private final StoreHandoverRepository repository;
     private final BarServiceRepository barServiceRepository;
     private final ObjectMapper json;
+    private final com.midland.bar.Bar.Repository.StockAdjustmentRepository adjustmentRepository;
 
     private static String branch() {
         return LoggerUser.getBranchUIDOrMain();
@@ -159,6 +160,10 @@ public class StoreHandoverService {
             m.put("shortValue", h.getShortValue());
             m.put("overUnits", h.getOverUnits());
             m.put("note", h.getNote());
+            m.put("status", h.getStatus() == null ? "SENT" : h.getStatus());
+            m.put("confirmedBy", h.getConfirmedBy());
+            m.put("confirmedAt", h.getConfirmedAt());
+            m.put("managerNote", h.getManagerNote());
             try {
                 m.put("lines", h.getLines() == null ? List.of() : json.readValue(h.getLines(), new TypeReference<List<Map<String, Object>>>() {}));
             } catch (Exception e) {
@@ -167,5 +172,73 @@ public class StoreHandoverService {
             out.add(m);
         }
         return new Response<>(out);
+    }
+
+    /**
+     * Thibitisha (owner, 2026-12-05): the manager confirms a handover and the
+     * system's stock is set to what the keeper counted - each line's
+     * difference applied to the item now (sales since the count stay counted),
+     * in their store too, and written in the item's Historia as a count.
+     */
+    @Transactional
+    public Response<StoreHandover> confirm(String uid, Map<String, Object> body) {
+        StoreHandover h = repository.findById(uid).filter(x -> branch().equals(x.getBranchUid()) && Boolean.TRUE.equals(x.getIsActive())).orElse(null);
+        if (h == null)
+            return new Response<>("Makabidhiano hayapo");
+        if ("CONFIRMED".equals(h.getStatus()))
+            return new Response<>("Makabidhiano haya yalishathibitishwa na " + h.getConfirmedBy());
+        List<Map<String, Object>> lines;
+        try {
+            lines = h.getLines() == null ? List.of() : json.readValue(h.getLines(), new TypeReference<List<Map<String, Object>>>() {});
+        } catch (Exception e) {
+            return new Response<>("Makabidhiano haya hayasomeki");
+        }
+        String note = body == null || body.get("note") == null ? null : body.get("note").toString().trim();
+        User manager = LoggerUser.getUser();
+        String by = ((manager.getFirstName() == null ? "" : manager.getFirstName()) + " "
+                + (manager.getLastName() == null ? "" : manager.getLastName())).trim();
+        if (by.isEmpty())
+            by = manager.getUsername();
+        int corrected = 0;
+        for (Map<String, Object> l : lines) {
+            int diff = ((Number) l.getOrDefault("diff", 0)).intValue();
+            if (diff == 0)
+                continue;
+            BarServiceEntity item = barServiceRepository.findForUpdate(String.valueOf(l.get("serviceUid")), branch()).orElse(null);
+            if (item == null)
+                continue;
+            int before = item.getStockQuantity() == null ? 0 : item.getStockQuantity();
+            int after = Math.max(0, before + diff);
+            int change = after - before;
+            if (change == 0)
+                continue;
+            item.setStockQuantity(after);
+            item.update();
+            barServiceRepository.save(item);
+            storeLocationService.correctKeeperStores(h.getUserUid(), item.getUid(), change);
+
+            int perPack = item.getUnitsPerPack() == null || item.getUnitsPerPack() < 1 ? 1 : item.getUnitsPerPack();
+            com.midland.bar.Bar.Model.StockAdjustment a = new com.midland.bar.Bar.Model.StockAdjustment();
+            a.setBarService(item);
+            a.setMode("COUNT");
+            a.setReason("COUNT");
+            a.setUnitsChanged(change);
+            a.setStockBefore(before);
+            a.setStockAfter(after);
+            a.setCostValue(Math.round((double) change * (item.getBuyingPrice() == null ? 0 : item.getBuyingPrice()) / perPack));
+            a.setNote("Makabidhiano ya store: " + h.getUserName() + " (" + h.getStoreNames() + "), imethibitishwa na " + by);
+            a.setAdjustedBy(LoggerUser.getEmail());
+            a.setAdjustedAt(LocalDateTime.now());
+            adjustmentRepository.save(a);
+            corrected++;
+        }
+        h.setStatus("CONFIRMED");
+        h.setConfirmedBy(by);
+        h.setConfirmedAt(LocalDateTime.now());
+        if (note != null && !note.isEmpty())
+            h.setManagerNote(note.length() > 500 ? note.substring(0, 500) : note);
+        StoreHandover saved = repository.save(h);
+        log.info("{} confirmed the store handover of {} ({}): {} items corrected", manager.getUsername(), h.getUserName(), h.getStoreNames(), corrected);
+        return new Response<>(saved);
     }
 }

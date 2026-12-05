@@ -88,4 +88,11 @@ public class StoreLocationController {
     public Response<java.util.List<Map<String, Object>>> handovers(@PathVariable String filter) {
         return handoverService.list(filter);
     }
+
+    /** Thibitisha makabidhiano: the stock is set to what the keeper counted. */
+    @PreAuthorize("@authChecker.hasPermissionOrRole('SAVE_STORE', 'CEO', 'DIRECTOR', 'ADMIN', 'MANAGER')")
+    @PostMapping("/storeHandover/{uid}/confirm")
+    public Response<StoreHandover> confirmHandover(@PathVariable String uid, @RequestBody(required = false) Map<String, Object> body) {
+        return handoverService.confirm(uid, body);
+    }
 }

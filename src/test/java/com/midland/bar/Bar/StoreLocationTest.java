@@ -178,5 +178,16 @@ class StoreLocationTest {
         Map<String, Object> h = list.stream().filter(x -> sent.getUid().equals(x.get("uid"))).findFirst().orElseThrow();
         assertEquals("2 zimevunjika", h.get("note"));
         assertEquals(-2, ((List<Map<String, Object>>) h.get("lines")).get(0).get("diff"));
+
+        // The manager confirms: the stock becomes what was counted - 30 -> 28, the keeper's store 12 -> 10.
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                userRepository.findByUsernameForAuthentication("root@root.com"), null, List.of()));
+        var ok = handoverService.confirm(sent.getUid(), Map.of("note", "Sawa, zimeandikwa")).getData();
+        assertNotNull(ok);
+        assertEquals("CONFIRMED", ok.getStatus());
+        assertEquals(28, barServiceRepository.findById(item.getUid()).orElseThrow().getStockQuantity());
+        var rows = (List<Map<String, Object>>) service.split(item.getUid()).getData().get("stores");
+        assertEquals(10, rows.stream().filter(r -> counter.getUid().equals(r.get("uid"))).findFirst().orElseThrow().get("quantity"));
+        assertNull(handoverService.confirm(sent.getUid(), Map.of()).getData(), "confirmed once only");
     }
 }
