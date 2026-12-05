@@ -151,6 +151,46 @@ public class StoreLocationService {
         return new Response<>(held);
     }
 
+    // ---- Oda: what a keeper gives out comes out of their store ------------------
+
+    /**
+     * Units of an item just given out (an order served, a sale) by the
+     * signed-in user (owner, 2026-12-05): when they look after a store other
+     * than Main Store that holds the item, its share there goes down - as far
+     * as it has; the rest comes out of Main Store (which is the total minus
+     * the others, so it needs no row). Never stops a sale.
+     */
+    public void takeForSignedInUser(String itemUid, int units) {
+        if (units <= 0 || itemUid == null)
+            return;
+        String userUid;
+        try {
+            userUid = LoggerUser.getUser().getUid();
+        } catch (RuntimeException notAUser) {
+            return; // a waiter's code session or the system: Main Store
+        }
+        String b = branch();
+        List<StoreKeeper> mine = keeperRepository.findForUser(b, userUid);
+        if (mine.isEmpty())
+            return;
+        Set<String> theirs = new HashSet<>();
+        mine.forEach(k -> theirs.add(k.getStoreLocationUid()));
+        int left = units;
+        for (StoreLocationStock r : stockRepository.findForService(b, itemUid)) {
+            if (left <= 0)
+                break;
+            if (!theirs.contains(r.getStoreLocationUid()))
+                continue;
+            int have = r.getQuantity() == null ? 0 : r.getQuantity();
+            if (have <= 0)
+                continue;
+            int take = Math.min(have, left);
+            r.setQuantity(have - take);
+            stockRepository.save(r);
+            left -= take;
+        }
+    }
+
     // ---- Gawa mzigo: an item's stock split over the stores --------------------
 
     /**

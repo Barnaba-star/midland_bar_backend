@@ -67,6 +67,8 @@ public class BarService {
       return PAYOUT_METHODS.contains(m) ? m : "cash";
   }
   private final BarServiceRepository barServiceRepository;
+  /** Oda given out by a store keeper come out of their store (owner, 2026-12-05). */
+  private final com.midland.bar.Bar.StoreLocation.StoreLocationService storeLocationService;
   private final OtherCommissionService otherCommissionService;
   private final UserRepository userRepository;
   private final org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder passwordEncoder;
@@ -1143,6 +1145,7 @@ public class BarService {
                               + quantity + " " + service.getServiceName() + " need " + stockUnits);
                 storeRow.setStockQuantity(onHand - stockUnits);
                 barServiceRepository.save(storeRow);
+                storeLocationService.takeForSignedInUser(storeRow.getUid(), stockUnits);
             }
 
             // A happy hour or offer running now prices it (the split follows what is charged).
@@ -1173,6 +1176,7 @@ public class BarService {
                                 + quantity + " " + service.getServiceName() + " need " + units);
                     item.setStockQuantity(onHand - units);
                     barServiceRepository.save(item);
+                    storeLocationService.takeForSignedInUser(item.getUid(), units);
                     int itemPack = item.getUnitsPerPack() == null || item.getUnitsPerPack() < 1 ? 1 : item.getUnitsPerPack();
                     int oneCost = item.getBuyingPrice() == null ? 0 : Math.round((float) item.getBuyingPrice() * Math.max(1, in.units()) / itemPack);
                     unitCost += oneCost;

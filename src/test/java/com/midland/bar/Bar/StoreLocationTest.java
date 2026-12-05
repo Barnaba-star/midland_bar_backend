@@ -98,4 +98,34 @@ class StoreLocationTest {
         assertEquals(1, service.keepers().getData().get(user.getUid()).size(), "a removed store leaves its keepers");
         assertEquals(0, service.setKeeper(user.getUid(), List.of()).getData().size(), "an empty list takes them all away");
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void whatAKeeperGivesOutComesOutOfTheirStoreThenMain() {
+        String branch = com.midland.bar.Config.Security.LoggerUser.getBranchUIDOrMain();
+        User keeper = userRepository.findAll().stream()
+                .filter(u -> u.getBranch() != null && branch.equals(u.getBranch().getUid()))
+                .findFirst().orElse(null);
+        org.junit.jupiter.api.Assumptions.assumeTrue(keeper != null, "needs a user in the local branch");
+        var item = barServiceRepository.findAll().stream()
+                .filter(x -> branch.equals(x.getBranchUid()) && !Boolean.FALSE.equals(x.getIsActive()))
+                .findFirst().orElseThrow();
+        item.setStockQuantity(48);
+        barServiceRepository.save(item);
+        StoreLocation counter = service.save(null, Map.of("name", "Stoo ya Counter")).getData();
+        service.setSplit(item.getUid(), Map.of(counter.getUid(), 10));
+        service.setKeeper(keeper.getUid(), List.of(counter.getUid()));
+
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(keeper, null, List.of()));
+        // The sale takes 12 off the total (as addSaleItems does) and calls the hook.
+        item.setStockQuantity(36);
+        barServiceRepository.save(item);
+        service.takeForSignedInUser(item.getUid(), 12);
+
+        var rows = (List<Map<String, Object>>) service.split(item.getUid()).getData().get("stores");
+        int inCounter = (int) rows.stream().filter(r -> counter.getUid().equals(r.get("uid"))).findFirst().orElseThrow().get("quantity");
+        int inMain = (int) rows.stream().filter(r -> Boolean.TRUE.equals(r.get("mainStore"))).findFirst().orElseThrow().get("quantity");
+        assertEquals(0, inCounter, "the counter's 10 went first");
+        assertEquals(36, inMain, "the other 2 came out of Main Store (38 - 2)");
+    }
 }
