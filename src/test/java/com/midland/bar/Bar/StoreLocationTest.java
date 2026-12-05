@@ -101,7 +101,7 @@ class StoreLocationTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void whatAKeeperGivesOutComesOutOfTheirStoreThenMain() {
+    void aKeeperSellsOnlyFromTheirStoreAndIsRefusedWhenItIsShort() {
         String branch = com.midland.bar.Config.Security.LoggerUser.getBranchUIDOrMain();
         User keeper = userRepository.findAll().stream()
                 .filter(u -> u.getBranch() != null && branch.equals(u.getBranch().getUid()))
@@ -117,15 +117,28 @@ class StoreLocationTest {
         service.setKeeper(keeper.getUid(), List.of(counter.getUid()));
 
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(keeper, null, List.of()));
-        // The sale takes 12 off the total (as addSaleItems does) and calls the hook.
-        item.setStockQuantity(36);
+        // Only Stoo ya Counter is theirs: 12 is more than its 10 - refused, nothing taken.
+        assertThrows(com.midland.bar.Utils.Exceptions.BusinessException.class,
+                () -> service.takeForSignedInUser(item.getUid(), item.getServiceName(), 12, 48));
+        // 6 is fine: out of their store; Main Store keeps its 38.
+        service.takeForSignedInUser(item.getUid(), item.getServiceName(), 6, 48);
+        item.setStockQuantity(42);
         barServiceRepository.save(item);
-        service.takeForSignedInUser(item.getUid(), 12);
-
         var rows = (List<Map<String, Object>>) service.split(item.getUid()).getData().get("stores");
-        int inCounter = (int) rows.stream().filter(r -> counter.getUid().equals(r.get("uid"))).findFirst().orElseThrow().get("quantity");
-        int inMain = (int) rows.stream().filter(r -> Boolean.TRUE.equals(r.get("mainStore"))).findFirst().orElseThrow().get("quantity");
-        assertEquals(0, inCounter, "the counter's 10 went first");
-        assertEquals(36, inMain, "the other 2 came out of Main Store (38 - 2)");
+        assertEquals(4, rows.stream().filter(r -> counter.getUid().equals(r.get("uid"))).findFirst().orElseThrow().get("quantity"));
+        assertEquals(38, rows.stream().filter(r -> Boolean.TRUE.equals(r.get("mainStore"))).findFirst().orElseThrow().get("quantity"));
+
+        // Given Main Store too: 10 = their 4 first, then 6 from Main.
+        String main = rows.stream().filter(r -> Boolean.TRUE.equals(r.get("mainStore"))).findFirst().orElseThrow().get("uid").toString();
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                userRepository.findByUsernameForAuthentication("root@root.com"), null, List.of()));
+        service.setKeeper(keeper.getUid(), List.of(counter.getUid(), main));
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(keeper, null, List.of()));
+        service.takeForSignedInUser(item.getUid(), item.getServiceName(), 10, 42);
+        item.setStockQuantity(32);
+        barServiceRepository.save(item);
+        rows = (List<Map<String, Object>>) service.split(item.getUid()).getData().get("stores");
+        assertEquals(0, rows.stream().filter(r -> counter.getUid().equals(r.get("uid"))).findFirst().orElseThrow().get("quantity"));
+        assertEquals(32, rows.stream().filter(r -> Boolean.TRUE.equals(r.get("mainStore"))).findFirst().orElseThrow().get("quantity"));
     }
 }

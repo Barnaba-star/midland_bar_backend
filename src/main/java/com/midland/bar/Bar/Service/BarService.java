@@ -1143,9 +1143,10 @@ public class BarService {
                             ? "Only " + onHand + " " + service.getServiceName() + " left in the store"
                             : "Only " + onHand + " units of " + storeRow.getServiceName() + " left - "
                               + quantity + " " + service.getServiceName() + " need " + stockUnits);
+                // A store keeper sells only from their own store (owner, 2026-12-05).
+                storeLocationService.takeForSignedInUser(storeRow.getUid(), storeRow.getServiceName(), stockUnits, onHand);
                 storeRow.setStockQuantity(onHand - stockUnits);
                 barServiceRepository.save(storeRow);
-                storeLocationService.takeForSignedInUser(storeRow.getUid(), stockUnits);
             }
 
             // A happy hour or offer running now prices it (the split follows what is charged).
@@ -1174,9 +1175,9 @@ public class BarService {
                     if (onHand < units && !com.midland.bar.Utils.Offline.OfflineContext.isReplay())
                         throw new BusinessException("Only " + onHand + " units of " + item.getServiceName() + " left - "
                                 + quantity + " " + service.getServiceName() + " need " + units);
+                    storeLocationService.takeForSignedInUser(item.getUid(), item.getServiceName(), units, onHand);
                     item.setStockQuantity(onHand - units);
                     barServiceRepository.save(item);
-                    storeLocationService.takeForSignedInUser(item.getUid(), units);
                     int itemPack = item.getUnitsPerPack() == null || item.getUnitsPerPack() < 1 ? 1 : item.getUnitsPerPack();
                     int oneCost = item.getBuyingPrice() == null ? 0 : Math.round((float) item.getBuyingPrice() * Math.max(1, in.units()) / itemPack);
                     unitCost += oneCost;

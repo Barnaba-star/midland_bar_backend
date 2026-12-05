@@ -154,29 +154,63 @@ public class StoreLocationService {
     // ---- Oda: what a keeper gives out comes out of their store ------------------
 
     /**
-     * Units of an item just given out (an order served, a sale) by the
-     * signed-in user (owner, 2026-12-05): when they look after a store other
-     * than Main Store that holds the item, its share there goes down - as far
-     * as it has; the rest comes out of Main Store (which is the total minus
-     * the others, so it needs no row). Never stops a sale.
+     * Units of an item given out (an order served, a sale) by the signed-in
+     * user (owner, 2026-12-05). A user with no store given sells from the
+     * whole stock, as before. A store keeper (COUNTER, CHEF, POOL...) sells
+     * only from the stores they were given: when those hold fewer than asked,
+     * the sale is refused so they get stock added to their store. Their
+     * stores other than Main go down first; Main Store (the total minus the
+     * others, no row) gives the rest only when it is one of theirs.
+     *
+     * @param onHandBefore the item's whole stock before this sale
      */
-    public void takeForSignedInUser(String itemUid, int units) {
+    public void takeForSignedInUser(String itemUid, String itemName, int units, int onHandBefore) {
         if (units <= 0 || itemUid == null)
             return;
         String userUid;
         try {
             userUid = LoggerUser.getUser().getUid();
         } catch (RuntimeException notAUser) {
-            return; // a waiter's code session or the system: Main Store
+            return; // a waiter's code session or the system: the whole stock
         }
         String b = branch();
         List<StoreKeeper> mine = keeperRepository.findForUser(b, userUid);
         if (mine.isEmpty())
             return;
-        Set<String> theirs = new HashSet<>();
-        mine.forEach(k -> theirs.add(k.getStoreLocationUid()));
+        Map<String, StoreLocation> live = new HashMap<>();
+        repository.findAllInBranch(b).forEach(st -> live.put(st.getUid(), st));
+        Set<String> theirs = new LinkedHashSet<>();
+        boolean holdsMain = false;
+        for (StoreKeeper k : mine) {
+            StoreLocation st = live.get(k.getStoreLocationUid());
+            if (st == null)
+                continue;
+            theirs.add(st.getUid());
+            holdsMain |= Boolean.TRUE.equals(st.getMainStore());
+        }
+        if (theirs.isEmpty())
+            return;
+        List<StoreLocationStock> rows = stockRepository.findForService(b, itemUid);
+        int others = 0, inTheirs = 0;
+        for (StoreLocationStock r : rows) {
+            if (!live.containsKey(r.getStoreLocationUid()))
+                continue;
+            int q = r.getQuantity() == null ? 0 : r.getQuantity();
+            others += q;
+            if (theirs.contains(r.getStoreLocationUid()))
+                inTheirs += q;
+        }
+        int mainShare = Math.max(0, onHandBefore - others);
+        int available = inTheirs + (holdsMain ? mainShare : 0);
+        // A sale made offline already happened: taken anyway, as far as it goes.
+        if (available < units && !com.midland.bar.Utils.Offline.OfflineContext.isReplay()) {
+            String names = theirs.stream().map(u -> live.get(u).getName()).reduce((x, y) -> x + ", " + y).orElse("");
+            throw new com.midland.bar.Utils.Exceptions.BusinessException(
+                    "Stock haitoshi kwenye " + names + ": " + (itemName == null ? "bidhaa hii" : itemName)
+                            + " zipo " + available + ", zinahitajika " + units + " - ongezewa stock kwenye store yako");
+        }
         int left = units;
-        for (StoreLocationStock r : stockRepository.findForService(b, itemUid)) {
+        for (StoreLocationStock r : rows) {
             if (left <= 0)
                 break;
             if (!theirs.contains(r.getStoreLocationUid()))
