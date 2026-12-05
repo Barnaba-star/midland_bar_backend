@@ -52,4 +52,18 @@ public class StoreLocationController {
     public Response<Map<String, Object>> setSplit(@PathVariable String serviceUid, @RequestBody Map<String, Integer> body) {
         return service.setSplit(serviceUid, body);
     }
+
+    /** Setting > Watumiaji: which stores each user looks after. */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('VIEW_STORE') or @authChecker.hasPermissionOrRoot('VIEW_USER')")
+    @GetMapping("/storeLocations/keepers")
+    public Response<Map<String, java.util.List<Map<String, Object>>>> keepers() {
+        return service.keepers();
+    }
+
+    /** Kabidhi store: {"stores": [storeUid...]} - the user's stores, replaced. */
+    @PreAuthorize("@authChecker.hasPermissionOrRole('SAVE_STORE', 'CEO', 'DIRECTOR', 'ADMIN', 'MANAGER')")
+    @PostMapping("/storeLocations/keepers/{userUid}")
+    public Response<java.util.List<Map<String, Object>>> setKeeper(@PathVariable String userUid, @RequestBody Map<String, java.util.List<String>> body) {
+        return service.setKeeper(userUid, body == null ? null : body.get("stores"));
+    }
 }

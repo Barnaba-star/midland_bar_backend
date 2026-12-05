@@ -78,4 +78,24 @@ class StoreLocationTest {
         assertEquals(17, gone.stream().filter(r -> Boolean.TRUE.equals(r.get("mainStore"))).findFirst().orElseThrow().get("quantity"),
                 "a removed store's share goes back to Main Store");
     }
+
+    @Test
+    void aUserIsGivenStoresAndLosesThemWhenAStoreGoes() {
+        String branch = com.midland.bar.Config.Security.LoggerUser.getBranchUIDOrMain();
+        User user = userRepository.findAll().stream()
+                .filter(u -> u.getBranch() != null && branch.equals(u.getBranch().getUid()))
+                .findFirst().orElse(null);
+        org.junit.jupiter.api.Assumptions.assumeTrue(user != null, "needs a user in the local branch");
+        String main = service.list().getData().get(0).getUid();
+        StoreLocation a = service.save(null, Map.of("name", "Store Keepers A")).getData();
+
+        var held = service.setKeeper(user.getUid(), List.of(main, a.getUid())).getData();
+        assertEquals(2, held.size());
+        assertEquals(2, service.keepers().getData().get(user.getUid()).size());
+        assertNull(service.setKeeper(user.getUid(), List.of("no-such-store")).getData(), "an unknown store is refused");
+
+        service.remove(a.getUid());
+        assertEquals(1, service.keepers().getData().get(user.getUid()).size(), "a removed store leaves its keepers");
+        assertEquals(0, service.setKeeper(user.getUid(), List.of()).getData().size(), "an empty list takes them all away");
+    }
 }

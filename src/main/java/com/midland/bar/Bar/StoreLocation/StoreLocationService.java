@@ -26,6 +26,8 @@ public class StoreLocationService {
     private final StoreLocationStockRepository stockRepository;
     private final BarServiceRepository barServiceRepository;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final StoreKeeperRepository keeperRepository;
+    private final com.midland.bar.Uaa.Repository.UserRepository userRepository;
 
     private static String branch() {
         return LoggerUser.getBranchUIDOrMain();
@@ -90,8 +92,63 @@ public class StoreLocationService {
         repository.save(store);
         // What it held goes back to Main Store.
         jdbc.update("UPDATE store_location_stock SET is_active = false WHERE store_location_uid = ?", uid);
+        // Its keepers no longer hold it.
+        jdbc.update("UPDATE store_keepers SET is_active = false WHERE store_location_uid = ?", uid);
         log.info("{} removed store {}", LoggerUser.getEmail(), store.getName());
         return new Response<>(true);
+    }
+
+    // ---- Kabidhi store: users given stores (Setting > Watumiaji) ---------------
+
+    /** Every user of the branch with a store: userUid -> [{uid, name}] of the stores they hold. */
+    public Response<Map<String, List<Map<String, Object>>>> keepers() {
+        Map<String, StoreLocation> stores = new HashMap<>();
+        list().getData().forEach(st -> stores.put(st.getUid(), st));
+        Map<String, List<Map<String, Object>>> out = new LinkedHashMap<>();
+        for (StoreKeeper k : keeperRepository.findAllInBranch(branch())) {
+            StoreLocation st = stores.get(k.getStoreLocationUid());
+            if (st == null)
+                continue;
+            out.computeIfAbsent(k.getUserUid(), x -> new ArrayList<>()).add(Map.of("uid", st.getUid(), "name", st.getName()));
+        }
+        return new Response<>(out);
+    }
+
+    /** The stores a user of this branch looks after, all at once (an empty list takes them all away). */
+    @Transactional
+    public Response<List<Map<String, Object>>> setKeeper(String userUid, List<String> storeUids) {
+        String b = branch();
+        com.midland.bar.Uaa.Model.User user = userUid == null ? null : userRepository.findById(userUid).orElse(null);
+        if (user == null || user.getBranch() == null || !b.equals(user.getBranch().getUid()))
+            return new Response<>("Mtumiaji hayupo kwenye branch hii");
+        Map<String, StoreLocation> stores = new HashMap<>();
+        list().getData().forEach(st -> stores.put(st.getUid(), st));
+        Set<String> want = new LinkedHashSet<>();
+        for (String s : storeUids == null ? List.<String>of() : storeUids) {
+            if (!stores.containsKey(s))
+                return new Response<>("Store haipo");
+            want.add(s);
+        }
+        for (StoreKeeper k : keeperRepository.findForUser(b, userUid)) {
+            if (!want.remove(k.getStoreLocationUid())) {
+                k.setIsActive(false);
+                keeperRepository.save(k);
+            }
+        }
+        for (String s : want) {
+            StoreKeeper k = new StoreKeeper();
+            k.setUserUid(userUid);
+            k.setStoreLocationUid(s);
+            keeperRepository.save(k);
+        }
+        List<Map<String, Object>> held = new ArrayList<>();
+        for (StoreKeeper k : keeperRepository.findForUser(b, userUid)) {
+            StoreLocation st = stores.get(k.getStoreLocationUid());
+            if (st != null)
+                held.add(Map.of("uid", st.getUid(), "name", st.getName()));
+        }
+        log.info("{} gave user {} the stores {}", LoggerUser.getEmail(), user.getUsername(), held);
+        return new Response<>(held);
     }
 
     // ---- Gawa mzigo: an item's stock split over the stores --------------------
