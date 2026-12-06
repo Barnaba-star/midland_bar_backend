@@ -28,6 +28,7 @@ public class StoreLocationService {
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final StoreKeeperRepository keeperRepository;
     private final com.midland.bar.Uaa.Repository.UserRepository userRepository;
+    private final StoreLocationMoveRepository moveRepository;
 
     private static String branch() {
         return LoggerUser.getBranchUIDOrMain();
@@ -90,6 +91,9 @@ public class StoreLocationService {
             return new Response<>("Main Store haifutwi - ndiyo store ya kawaida ya branch");
         store.setIsActive(false);
         repository.save(store);
+        for (StoreLocationStock r : stockRepository.findAllInBranch(branch()))
+            if (uid.equals(r.getStoreLocationUid()))
+                move(uid, r.getServiceUid(), StoreLocationMove.BACK, -(r.getQuantity() == null ? 0 : r.getQuantity()));
         // What it held goes back to Main Store.
         jdbc.update("UPDATE store_location_stock SET is_active = false WHERE store_location_uid = ?", uid);
         // Its keepers no longer hold it.
@@ -221,6 +225,7 @@ public class StoreLocationService {
             int take = Math.min(have, left);
             r.setQuantity(have - take);
             stockRepository.save(r);
+            move(r.getStoreLocationUid(), itemUid, StoreLocationMove.SOLD, -take);
             left -= take;
         }
     }
@@ -307,6 +312,7 @@ public class StoreLocationService {
                     continue;
                 r.setQuantity(have - take);
                 stockRepository.save(r);
+                move(r.getStoreLocationUid(), itemUid, StoreLocationMove.COUNT, -take);
                 left -= take;
             }
             return;
@@ -321,6 +327,7 @@ public class StoreLocationService {
         }
         row.setQuantity((row.getQuantity() == null ? 0 : row.getQuantity()) + change);
         stockRepository.save(row);
+        move(target, itemUid, StoreLocationMove.COUNT, change);
     }
 
     // ---- Gawa mzigo: an item's stock split over the stores --------------------
@@ -396,14 +403,18 @@ public class StoreLocationService {
             return new Response<>("Umegawa " + sum + " lakini " + item.getServiceName() + " zipo " + total + " tu");
         for (StoreLocationStock r : stockRepository.findForService(b, serviceUid)) {
             Integer q = want.remove(r.getStoreLocationUid());
+            int was = r.getQuantity() == null ? 0 : r.getQuantity();
             if (q == null) {
                 r.setIsActive(false);
             } else {
                 r.setQuantity(q);
             }
             stockRepository.save(r);
+            int change = (q == null ? 0 : q) - was;
+            move(r.getStoreLocationUid(), serviceUid, change > 0 ? StoreLocationMove.GIVEN : StoreLocationMove.BACK, change);
         }
         for (Map.Entry<String, Integer> e : want.entrySet()) {
+            move(e.getKey(), serviceUid, StoreLocationMove.GIVEN, e.getValue());
             StoreLocationStock r = new StoreLocationStock();
             r.setStoreLocationUid(e.getKey());
             r.setServiceUid(serviceUid);
@@ -412,6 +423,147 @@ public class StoreLocationService {
         }
         log.info("{} split {} over the stores: {} of {} out of Main Store", LoggerUser.getEmail(), item.getServiceName(), sum, total);
         return split(serviceUid);
+    }
+
+    /** One line in the stores' log (nothing when nothing moved). */
+    private void move(String storeUid, String itemUid, String kind, int quantity) {
+        if (quantity == 0 || storeUid == null || itemUid == null)
+            return;
+        StoreLocationMove m = new StoreLocationMove();
+        m.setStoreLocationUid(storeUid);
+        m.setServiceUid(itemUid);
+        m.setKind(kind);
+        m.setQuantity(quantity);
+        m.setMovedBy(cut(signedInName(), 120));
+        moveRepository.save(m);
+    }
+
+    private String signedInName() {
+        try {
+            return nameOf(LoggerUser.getUser());
+        } catch (RuntimeException none) {
+            return null;
+        }
+    }
+
+    private static String nameOf(com.midland.bar.Uaa.Model.User u) {
+        if (u == null)
+            return null;
+        String n = ((u.getFirstName() == null ? "" : u.getFirstName()) + " " + (u.getLastName() == null ? "" : u.getLastName())).trim();
+        return n.isEmpty() ? u.getUsername() : n;
+    }
+
+    // ---- Ripoti kwa store: given, sold, left (owner, 2026-12-07) ---------------
+
+    /**
+     * Every store other than Main Store (a keeper: only theirs) and, item by
+     * item, what it had at the start of the period, was given (Gawa), gave
+     * back, sold, was corrected by a count, and has at the end of it. Main
+     * Store is the rest of the stock and is not in it.
+     */
+    @Transactional(readOnly = true)
+    public Response<Map<String, Object>> report(String filter) {
+        String b = branch();
+        java.time.LocalDateTime[] range = com.midland.bar.Bar.Service.ReportRange.of(filter);
+        List<StoreLocation> stores = new ArrayList<>();
+        for (StoreLocation st : repository.findAllInBranch(b))
+            if (!Boolean.TRUE.equals(st.getMainStore()))
+                stores.add(st);
+        // A keeper sees their own stores; whoever keeps none sees them all.
+        Map<String, List<String>> keepersOf = new HashMap<>();
+        Set<String> mine = new HashSet<>();
+        String me = null;
+        try {
+            me = LoggerUser.getUser().getUid();
+        } catch (RuntimeException none) {
+            // not a user
+        }
+        Map<String, String> names = new HashMap<>();
+        for (StoreKeeper k : keeperRepository.findAllInBranch(b)) {
+            String n = names.computeIfAbsent(k.getUserUid(), u -> userRepository.findById(u).map(StoreLocationService::nameOf).orElse("-"));
+            keepersOf.computeIfAbsent(k.getStoreLocationUid(), x -> new ArrayList<>()).add(n);
+            if (k.getUserUid().equals(me))
+                mine.add(k.getStoreLocationUid());
+        }
+        boolean keeper = stores.stream().anyMatch(st -> mine.contains(st.getUid()));
+        if (keeper)
+            stores.removeIf(st -> !mine.contains(st.getUid()));
+
+        Map<String, BarServiceEntity> items = new HashMap<>();
+        for (BarServiceEntity it : barServiceRepository.findActiveOfBranch(b))
+            items.put(it.getUid(), it);
+        // store -> item -> [now, given, back, sold, count, after the period]
+        Map<String, Map<String, long[]>> t = new HashMap<>();
+        for (StoreLocationStock r : stockRepository.findAllInBranch(b))
+            t.computeIfAbsent(r.getStoreLocationUid(), x -> new HashMap<>())
+                    .computeIfAbsent(r.getServiceUid(), x -> new long[6])[0] += r.getQuantity() == null ? 0 : r.getQuantity();
+        for (StoreLocationMove m : moveRepository.findSince(b, range[0])) {
+            long[] a = t.computeIfAbsent(m.getStoreLocationUid(), x -> new HashMap<>()).computeIfAbsent(m.getServiceUid(), x -> new long[6]);
+            int q = m.getQuantity() == null ? 0 : m.getQuantity();
+            if (!m.getMovedAt().isBefore(range[1])) {
+                a[5] += q;
+                continue;
+            }
+            switch (m.getKind()) {
+                case StoreLocationMove.GIVEN -> a[1] += q;
+                case StoreLocationMove.BACK -> a[2] -= q;
+                case StoreLocationMove.SOLD -> a[3] -= q;
+                default -> a[4] += q;
+            }
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (StoreLocation st : stores) {
+            List<Map<String, Object>> lines = new ArrayList<>();
+            long given = 0, sold = 0, left = 0, soldValue = 0, leftValue = 0;
+            for (var e : t.getOrDefault(st.getUid(), Map.of()).entrySet()) {
+                BarServiceEntity it = items.get(e.getKey());
+                if (it == null)
+                    continue;
+                long[] a = e.getValue();
+                long end = a[0] - a[5];
+                long start = end - a[1] + a[2] + a[3] - a[4];
+                if (start == 0 && a[1] == 0 && a[2] == 0 && a[3] == 0 && a[4] == 0 && end == 0)
+                    continue;
+                long price = it.getPrice() == null ? 0 : it.getPrice();
+                Map<String, Object> l = new LinkedHashMap<>();
+                l.put("serviceUid", it.getUid());
+                l.put("name", it.getServiceName());
+                l.put("opening", start);
+                l.put("given", a[1]);
+                l.put("back", a[2]);
+                l.put("sold", a[3]);
+                l.put("counted", a[4]);
+                l.put("left", end);
+                l.put("soldValue", a[3] * price);
+                l.put("unitsPerPack", it.getUnitsPerPack() == null || it.getUnitsPerPack() <= 0 ? 1 : it.getUnitsPerPack());
+                l.put("packUnit", it.getPackUnit());
+                lines.add(l);
+                given += a[1];
+                sold += a[3];
+                left += end;
+                soldValue += a[3] * price;
+                leftValue += end * price;
+            }
+            lines.sort(Comparator.comparing((Map<String, Object> l) -> ((String) l.get("name")).toLowerCase()));
+            Map<String, Object> s = new LinkedHashMap<>();
+            s.put("uid", st.getUid());
+            s.put("name", st.getName());
+            s.put("place", st.getPlace());
+            s.put("keepers", keepersOf.getOrDefault(st.getUid(), List.of()));
+            s.put("given", given);
+            s.put("sold", sold);
+            s.put("left", left);
+            s.put("soldValue", soldValue);
+            s.put("leftValue", leftValue);
+            s.put("lines", lines);
+            out.add(s);
+        }
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("from", range[0].toLocalDate().toString());
+        res.put("to", range[1].minusDays(1).toLocalDate().toString());
+        res.put("mine", keeper);
+        res.put("stores", out);
+        return new Response<>(res);
     }
 
     private BarServiceEntity item(String serviceUid) {

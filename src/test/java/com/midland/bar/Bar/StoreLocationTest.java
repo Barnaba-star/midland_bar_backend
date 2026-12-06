@@ -129,6 +129,18 @@ class StoreLocationTest {
         assertEquals(4, rows.stream().filter(r -> counter.getUid().equals(r.get("uid"))).findFirst().orElseThrow().get("quantity"));
         assertEquals(38, rows.stream().filter(r -> Boolean.TRUE.equals(r.get("mainStore"))).findFirst().orElseThrow().get("quantity"));
 
+        // Ripoti kwa store: the keeper sees their counter - given 10, sold 6, 4 left.
+        var report = service.report("TODAY").getData();
+        assertEquals(Boolean.TRUE, report.get("mine"));
+        var stores = (List<Map<String, Object>>) report.get("stores");
+        assertEquals(1, stores.size(), "a keeper sees only their own store");
+        var line = ((List<Map<String, Object>>) stores.get(0).get("lines")).stream()
+                .filter(l -> item.getUid().equals(l.get("serviceUid"))).findFirst().orElseThrow();
+        assertEquals(10L, line.get("given"));
+        assertEquals(6L, line.get("sold"));
+        assertEquals(4L, line.get("left"));
+        assertEquals(0L, line.get("opening"));
+
         // Given Main Store too: 10 = their 4 first, then 6 from Main.
         String main = rows.stream().filter(r -> Boolean.TRUE.equals(r.get("mainStore"))).findFirst().orElseThrow().get("uid").toString();
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(

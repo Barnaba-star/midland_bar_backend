@@ -54,6 +54,13 @@ public class StoreLocationController {
         return service.setSplit(serviceUid, body);
     }
 
+    /** Oda za wahudumu > Ripoti > Kwa store: each store given, sold, left (owner, 2026-12-07). */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('RECEIVE_ORDERS') or @authChecker.hasPermissionOrRoot('VIEW_ORDERS') or @authChecker.hasPermissionOrRoot('VIEW_STORE')")
+    @GetMapping("/storeLocations/report/{filter}")
+    public Response<Map<String, Object>> report(@PathVariable String filter) {
+        return service.report(filter);
+    }
+
     /** Setting > Watumiaji: which stores each user looks after. */
     @PreAuthorize("@authChecker.hasPermissionOrRoot('VIEW_STORE') or @authChecker.hasPermissionOrRoot('VIEW_USER')")
     @GetMapping("/storeLocations/keepers")
