@@ -34,6 +34,25 @@ public class PushController {
         return new Response<>(Map.of("registered", true, "push", pushService.ready()));
     }
 
+    /**
+     * {token}: the CEO's phone rings when a payout waits for approval (owner,
+     * 2026-12-07). Anyone else is taken off the list.
+     */
+    @PostMapping("/registerApprover")
+    public Response<Map<String, Object>> registerApprover(@RequestBody Map<String, String> body) {
+        String token = body == null ? null : body.get("token");
+        if (token == null || token.isBlank() || token.length() > 400)
+            return new Response<>("TOKEN_REQUIRED");
+        String own = StaffSession.staffUid();
+        if ((own != null && !own.isBlank()) || !com.midland.bar.Bar.Approval.SpendApproval.isApprover()
+                || LoggerUser.getBranchUID() == null) {
+            pushService.unregister(token.trim());
+            return new Response<>(Map.of("registered", false, "push", pushService.ready()));
+        }
+        pushService.registerApprover(token.trim(), LoggerUser.getBranchUID(), LoggerUser.getUser().getUid(), LoggerUser.getEmail());
+        return new Response<>(Map.of("registered", true, "push", pushService.ready()));
+    }
+
     @PostMapping("/unregister")
     public Response<Map<String, Object>> unregister(@RequestBody Map<String, String> body) {
         String token = body == null ? null : body.get("token");

@@ -82,8 +82,42 @@ public class PushService {
         p.setBranchUid(branchUid);
         p.setStaffUid(staffUid);
         p.setUserEmail(email);
+        p.setPurpose(null);
         p.setUpdatedAt(LocalDateTime.now());
         repository.save(p);
+    }
+
+    public static final String APPROVER = "APPROVER";
+
+    /** The CEO's phone: rings when a payout waits for their approval. */
+    public void registerApprover(String token, String branchUid, String userUid, String email) {
+        PushToken p = repository.findById(token).orElseGet(PushToken::new);
+        p.setToken(token);
+        p.setBranchUid(branchUid);
+        p.setStaffUid(userUid);
+        p.setUserEmail(email);
+        p.setPurpose(APPROVER);
+        p.setUpdatedAt(LocalDateTime.now());
+        repository.save(p);
+    }
+
+    /** Every CEO phone of the branch: a payout is waiting (owner, 2026-12-07). */
+    public void ringApprovers(String branchUid, String key, String title, String body) {
+        if (fcm == null || branchUid == null) return;
+        Runnable job = () -> sender.submit(() -> {
+            List<PushToken> rows = repository.findByBranchUid(branchUid).stream()
+                    .filter(t -> APPROVER.equals(t.getPurpose())).toList();
+            deliver(rows, "SPEND_APPROVAL", key, null, null, title, body);
+        });
+        if (TransactionSynchronizationManager.isSynchronizationActive())
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    job.run();
+                }
+            });
+        else
+            job.run();
     }
 
     public void unregister(String token) {
@@ -113,9 +147,19 @@ public class PushService {
 
     private void send(String branchUid, String staffUid, String billUid, String key, String body) {
         try {
-            List<PushToken> rows = staffUid == null || staffUid.isBlank()
+            // The CEO's phone is not a waiter's: it rings only for payouts.
+            List<PushToken> rows = (staffUid == null || staffUid.isBlank()
                     ? repository.findByBranchUid(branchUid)
-                    : repository.findByBranchUidAndStaffUid(branchUid, staffUid);
+                    : repository.findByBranchUidAndStaffUid(branchUid, staffUid))
+                    .stream().filter(t -> t.getPurpose() == null).toList();
+            deliver(rows, "WAITER_ALARM", key, billUid, staffUid, "MTEJA ANAKUHITAJI!", body);
+        } catch (Exception e) {
+            log.warn("Waiter push failed: {}", e.getMessage());
+        }
+    }
+
+    private void deliver(List<PushToken> rows, String kind, String key, String billUid, String staffUid, String title, String body) {
+        try {
             if (rows.isEmpty()) return;
             List<String> tokens = rows.stream().map(PushToken::getToken).toList();
             MulticastMessage msg = MulticastMessage.builder()
@@ -124,11 +168,11 @@ public class PushService {
                             .setPriority(AndroidConfig.Priority.HIGH)
                             .setTtl(5 * 60 * 1000L)
                             .build())
-                    .putData("kind", "WAITER_ALARM")
+                    .putData("kind", kind)
                     .putData("key", key == null ? "" : key)
                     .putData("billUid", billUid == null ? "" : billUid)
                     .putData("staffUid", staffUid == null ? "" : staffUid)
-                    .putData("title", "MTEJA ANAKUHITAJI!")
+                    .putData("title", title)
                     .putData("body", body == null ? "" : body)
                     .build();
             BatchResponse res = fcm.sendEachForMulticast(msg);
@@ -143,7 +187,7 @@ public class PushService {
                 }
             }
             if (!dead.isEmpty()) repository.deleteTokens(dead);
-            log.info("Waiter push '{}' to {} phone(s), {} delivered", key, tokens.size(), res.getSuccessCount());
+            log.info("Push {} '{}' to {} phone(s), {} delivered", kind, key, tokens.size(), res.getSuccessCount());
         } catch (Exception e) {
             log.warn("Waiter push failed: {}", e.getMessage());
         }

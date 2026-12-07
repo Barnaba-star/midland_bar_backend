@@ -33,6 +33,10 @@ public class PushToken {
     @Column(name = "user_email", length = 120)
     private String userEmail;
 
+    /** Null: a waiter's phone. APPROVER: the CEO's phone, rung for payouts to approve (owner, 2026-12-07). */
+    @Column(name = "purpose", length = 20)
+    private String purpose;
+
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 }

@@ -2700,6 +2700,9 @@ public class BarService {
 
     @Transactional
     public Response<IncomeExpenses> addSpend(SpendDTO spendDTO) {
+        // Below the CEO the money goes out only once the CEO approves (owner, 2026-12-07).
+        if (!com.midland.bar.Bar.Approval.SpendApproval.mayPayDirectly())
+            return new Response<>("NEEDS_CEO_APPROVAL: Tuma ombi - CEO ataidhinisha kwanza");
         moneyLock.hold(com.midland.bar.Config.Security.LoggerUser.getBranchUIDOrMain()); // before any row lock - see MoneyLock
         workShiftService.requireOpenForPayout();
 
@@ -2811,6 +2814,7 @@ public class BarService {
                     + (payer.getLastName() == null ? "" : payer.getLastName())).trim();
             spend.setStaffName(fullName.isEmpty() ? payer.getUsername() : fullName);
         }
+        approvedFor(spend);
 
         spend.setIncomeExpenses(
                 incomeExpenses
@@ -2824,6 +2828,19 @@ public class BarService {
         incomeExpensesDescriptionRepository.save(spend);
         return new Response<>(incomeExpensesRepository.save(incomeExpenses));
     }
+    /**
+     * Paid on the CEO's approval: the payout is the asker's (they hand the cash
+     * over, it belongs in their cash-up) and says who approved it.
+     */
+    private static void approvedFor(IncomeExpensesDescription d) {
+        var a = com.midland.bar.Bar.Approval.SpendApproval.current();
+        if (a == null)
+            return;
+        d.setPaidBy(a.requesterEmail());
+        String by = (a.requesterName() == null ? "" : a.requesterName()) + " (imeidhinishwa na " + a.approverName() + ")";
+        d.setStaffName(by.length() > 250 ? by.substring(0, 250) : by);
+    }
+
     public Response<IncomeExpenses> findIncomeExpensesAndDescription(String incomeUID){
         if(incomeUID == null)
             return new Response<>("Provide Income REF");
@@ -4428,6 +4445,9 @@ public class BarService {
     }
     @Transactional
     public Response<StockAndPurchase> payStockAndPurchase(PayStockAndPurchaseDTO dto) {
+        // Below the CEO the money goes out only once the CEO approves (owner, 2026-12-07).
+        if (!com.midland.bar.Bar.Approval.SpendApproval.mayPayDirectly())
+            return new Response<>("NEEDS_CEO_APPROVAL: Tuma ombi - CEO ataidhinisha kwanza");
         moneyLock.hold(com.midland.bar.Config.Security.LoggerUser.getBranchUIDOrMain()); // before any row lock - see MoneyLock
         workShiftService.requireOpenForPayout();
 
@@ -4600,6 +4620,7 @@ public class BarService {
         incomeExpensesDescription.setSpendAmount(
                 BigDecimal.valueOf(dto.getAmount())
         );
+        approvedFor(incomeExpensesDescription);
 
         incomeExpensesDescription.setDescriptionDate(
                 LocalDate.now()
