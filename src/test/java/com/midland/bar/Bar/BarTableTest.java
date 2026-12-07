@@ -282,6 +282,7 @@ class BarTableTest {
         var shown = (java.util.List<java.util.Map<String, Object>>) view.get("waiters");
         assertEquals(1, shown.size());
         assertEquals(w.getUid(), shown.get(0).get("uid"));
+        assertTrue(shown.get(0).get("photos") instanceof java.util.List<?>, "the profile's pictures");
         assertEquals(bill.getSalesCode(), actions.myBill(token, false).getData().get("code"));
 
         long sentBefore = staffOrderRepository.findAll().stream().filter(o -> bill.getUid().equals(o.getSalesOpenedUid())).count();

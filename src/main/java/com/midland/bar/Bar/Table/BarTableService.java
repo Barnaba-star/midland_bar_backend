@@ -150,6 +150,8 @@ public class BarTableService {
         w.put("uid", b.getUid());
         w.put("name", com.midland.bar.Bar.Service.StaffSellService.fullName(b));
         w.put("photo", b.getPhoto() == null ? null : "/public/staffPhoto/" + b.getPhoto());
+        // Their profile: all their pictures, up to five (owner, 2026-12-07).
+        w.put("photos", com.midland.bar.Bar.StaffPhoto.StaffPhotoController.urls(b.photoList()));
         return List.of(w);
     }
 
