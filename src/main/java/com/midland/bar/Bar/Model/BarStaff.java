@@ -62,6 +62,18 @@ public class BarStaff extends TenantEntity {
     @Column(name = "photos", length = 600)
     private String photos;
 
+    /** Their Instagram / TikTok / Facebook - customers follow them from a bill's QR (owner, 2026-12-07). */
+    @Column(name = "instagram", length = 200)
+    private String instagram;
+    @Column(name = "tiktok", length = 200)
+    private String tiktok;
+    @Column(name = "facebook", length = 200)
+    private String facebook;
+
+    /** What customers call them, shown instead of their real name on the QR windows (owner, 2026-12-07). */
+    @Column(name = "nickname", length = 30)
+    private String nickname;
+
     public java.util.List<String> photoList() {
         java.util.List<String> out = new java.util.ArrayList<>();
         if (photos != null)

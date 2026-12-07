@@ -283,6 +283,16 @@ class BarTableTest {
         assertEquals(1, shown.size());
         assertEquals(w.getUid(), shown.get(0).get("uid"));
         assertTrue(shown.get(0).get("photos") instanceof java.util.List<?>, "the profile's pictures");
+        // Nickname and links from their settings (owner, 2026-12-07).
+        var set = staffSellService.setSocial(w.getStaffCode(), java.util.Map.of("nickname", " Kibonge ", "instagram", "@kibonge.tz", "tiktok", ""));
+        assertNotNull(set.getData(), set.getMessage());
+        var again = tableService.customerView(token).getData();
+        var me = ((java.util.List<java.util.Map<String, Object>>) again.get("waiters")).get(0);
+        assertEquals("Kibonge", me.get("name"), "the nickname, not the real name");
+        assertEquals("https://www.instagram.com/kibonge.tz", me.get("instagram"));
+        assertNull(me.get("tiktok"));
+        assertEquals("Kibonge", ((java.util.Map<?, ?>) again.get("bill")).get("staffName"));
+        assertNull(staffSellService.setSocial(w.getStaffCode(), java.util.Map.of("facebook", "https://evil.com/x")).getData(), "only facebook's own links");
         assertEquals(bill.getSalesCode(), actions.myBill(token, false).getData().get("code"));
 
         long sentBefore = staffOrderRepository.findAll().stream().filter(o -> bill.getUid().equals(o.getSalesOpenedUid())).count();

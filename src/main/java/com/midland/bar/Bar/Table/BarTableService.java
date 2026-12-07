@@ -131,7 +131,7 @@ public class BarTableService {
                 .getResultList().forEach(b -> {
                     Map<String, Object> w = new LinkedHashMap<>();
                     w.put("uid", b.getUid());
-                    w.put("name", com.midland.bar.Bar.Service.StaffSellService.fullName(b));
+                    w.put("name", com.midland.bar.Bar.Service.StaffSellService.publicName(b));
                     w.put("photo", b.getPhoto() == null ? null : "/public/staffPhoto/" + b.getPhoto());
                     out.add(w);
                 });
@@ -148,11 +148,23 @@ public class BarTableService {
             return List.of();
         Map<String, Object> w = new LinkedHashMap<>();
         w.put("uid", b.getUid());
-        w.put("name", com.midland.bar.Bar.Service.StaffSellService.fullName(b));
+        w.put("name", com.midland.bar.Bar.Service.StaffSellService.publicName(b));
         w.put("photo", b.getPhoto() == null ? null : "/public/staffPhoto/" + b.getPhoto());
         // Their profile: all their pictures, up to five (owner, 2026-12-07).
         w.put("photos", com.midland.bar.Bar.StaffPhoto.StaffPhotoController.urls(b.photoList()));
+        // Follow them (owner, 2026-12-07).
+        w.put("instagram", b.getInstagram());
+        w.put("tiktok", b.getTiktok());
+        w.put("facebook", b.getFacebook());
         return List.of(w);
+    }
+
+    /** The waiter's name for customers: their nickname if set (owner, 2026-12-07), else the name given. */
+    public String shownName(String staffUid, String fallback) {
+        if (staffUid == null)
+            return fallback;
+        var b = em.find(com.midland.bar.Bar.Model.BarStaff.class, staffUid);
+        return b == null ? fallback : com.midland.bar.Bar.Service.StaffSellService.publicName(b);
     }
 
     /** A waiter's zamu for the customers: true at work, false off, null never set. */
@@ -188,7 +200,7 @@ public class BarTableService {
         if (bill != null) {
             Map<String, Object> b = new LinkedHashMap<>();
             b.put("code", bill.getSalesCode());
-            b.put("staffName", bill.getStaffName());
+            b.put("staffName", shownName(bill.getStaffUid(), bill.getStaffName()));
             b.put("staffOnDuty", dutyOf(bill.getStaffUid()));
             b.put("open", "PENDING".equals(bill.getPaymentStatus()));
             view.put("bill", b);

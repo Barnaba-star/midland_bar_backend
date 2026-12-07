@@ -161,7 +161,7 @@ public class TableActionsService {
         log.info("Customer moved bill {} to staff {} in branch {}", moved.getUid(), to, t.getBranchUid());
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("code", moved.getSalesCode());
-        out.put("staffName", moved.getStaffName());
+        out.put("staffName", tableService.shownName(moved.getStaffUid(), moved.getStaffName()));
         return new Response<>(out);
     }
 
@@ -192,8 +192,8 @@ public class TableActionsService {
                 continue;
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("uid", s.getUid());
-            row.put("name", ((s.getFirstName() == null ? "" : s.getFirstName().trim()) + " "
-                    + (s.getLastName() == null ? "" : s.getLastName().trim())).trim());
+            row.put("name", tableService.shownName(s.getUid(), ((s.getFirstName() == null ? "" : s.getFirstName().trim()) + " "
+                    + (s.getLastName() == null ? "" : s.getLastName().trim())).trim()));
             row.put("photo", photos.get(s.getUid()));
             row.put("onDuty", photos.containsKey(s.getUid()));
             row.put("busy", salesOpenedRepository.handoverWaiting(s.getUid(), branchUid));
@@ -347,7 +347,7 @@ public class TableActionsService {
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("code", bill.getSalesCode());
-        out.put("staffName", bill.getStaffName() != null ? bill.getStaffName() : bill.getOpenedByName());
+        out.put("staffName", bill.getStaffName() != null ? tableService.shownName(bill.getStaffUid(), bill.getStaffName()) : bill.getOpenedByName());
         out.put("status", bill.getPaymentStatus());
         out.put("lines", lines);
         out.put("total", total);
@@ -621,13 +621,13 @@ public class TableActionsService {
             m.put("total", o.getTotal());
             m.put("lines", lines(o));
             m.put("placedAt", o.getPlacedAt());
-            m.put("staffName", o.getStaffName());
+            m.put("staffName", tableService.shownName(o.getStaffUid(), o.getStaffName()));
             m.put("rejectReason", o.getRejectReason());
             out.add(m);
         }
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("orders", out);
-        res.put("waiter", waiterOf(t.getUid()));
+        res.put("waiter", tableService.shownName(waiterUidOf(t.getUid()), waiterOf(t.getUid())));
         // On duty or off, as they set it (owner, 2026-12-05).
         res.put("waiterOnDuty", tableService.dutyOf(waiterUidOf(t.getUid())));
         return new Response<>(res);

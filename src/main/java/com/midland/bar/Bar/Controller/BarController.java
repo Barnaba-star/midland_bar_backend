@@ -284,6 +284,13 @@ public class BarController {
         return staffSellService.setDuty(staffCode, body != null && Boolean.TRUE.equals(body.get("on")));
     }
 
+    /** Staff Sell: {instagram, tiktok, facebook} - followed by customers from a bill's QR (owner, 2026-12-07). */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('VIEW_SALES')")
+    @PostMapping("/staffSell/{staffCode}/social")
+    public Response<java.util.Map<String, Object>> staffSellSocial(@PathVariable String staffCode, @RequestBody java.util.Map<String, Object> body){
+        return staffSellService.setSocial(staffCode, body);
+    }
+
     /** Staff Sell: the staff member behind a code, and their unpaid bills. */
     @PreAuthorize("@authChecker.hasPermissionOrRoot('VIEW_SALES')")
     @GetMapping("/staffSell/{staffCode}")

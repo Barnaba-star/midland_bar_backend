@@ -459,6 +459,10 @@ public class StaffSellService {
         // Zamu: on duty or off, and since when (owner, 2026-12-05).
         s.put("onDuty", Boolean.TRUE.equals(staff.getOnDuty()));
         s.put("dutyChangedAt", staff.getDutyChangedAt());
+        s.put("nickname", staff.getNickname());
+        s.put("instagram", staff.getInstagram());
+        s.put("tiktok", staff.getTiktok());
+        s.put("facebook", staff.getFacebook());
         return s;
     }
 
@@ -480,6 +484,79 @@ public class StaffSellService {
         tableServiceProvider.ifAvailable(com.midland.bar.Bar.Table.BarTableService::forgetViews);
         log.info("{} {} zamu ({})", fullName(staff), on ? "started" : "ended", LoggerUser.getEmail());
         return new Response<>(summary(staff));
+    }
+
+    /**
+     * Their social links (owner, 2026-12-07): a username (@juma) or a link,
+     * stored as the platform's own link - never a link to anywhere else, as
+     * customers tap it. Blank clears it.
+     */
+    public Response<Map<String, Object>> setSocial(String code, Map<String, Object> body) {
+        com.midland.bar.Config.Security.StaffSession.requireOwnCode(code);
+        Optional<BarStaff> found = byCode(code);
+        if (found.isEmpty())
+            return new Response<>("No staff member has that code");
+        BarStaff staff = found.get();
+        String ig, tt, fb;
+        try {
+            ig = socialLink(body == null ? null : body.get("instagram"), "instagram.com", "https://www.instagram.com/", "");
+            tt = socialLink(body == null ? null : body.get("tiktok"), "tiktok.com", "https://www.tiktok.com/", "@");
+            fb = socialLink(body == null ? null : body.get("facebook"), "facebook.com", "https://www.facebook.com/", "");
+        } catch (IllegalArgumentException e) {
+            return new Response<>(e.getMessage());
+        }
+        if (body != null && body.containsKey("nickname")) {
+            String nick = body.get("nickname") == null ? "" : body.get("nickname").toString().replaceAll("[\\p{Cntrl}<>]", "").trim().replaceAll("\\s+", " ");
+            if (nick.length() > 30)
+                return new Response<>("Nickname isizidi herufi 30");
+            staff.setNickname(nick.isEmpty() ? null : nick);
+        }
+        staff.setInstagram(ig);
+        staff.setTiktok(tt);
+        staff.setFacebook(fb);
+        staff.update();
+        barStaffRepository.save(staff);
+        tableServiceProvider.ifAvailable(com.midland.bar.Bar.Table.BarTableService::forgetViews);
+        return new Response<>(summary(staff));
+    }
+
+    private static final java.util.regex.Pattern HANDLE = java.util.regex.Pattern.compile("^[A-Za-z0-9._]{1,60}$");
+
+    /** "@juma", "juma" or "https://instagram.com/juma" -> https://www.instagram.com/juma ; another site -> refused. */
+    static String socialLink(Object raw, String host, String base, String prefix) {
+        String v = raw == null ? "" : raw.toString().trim();
+        if (v.isEmpty())
+            return null;
+        String name = String.valueOf(host.charAt(0)).toUpperCase() + host.substring(1, host.indexOf('.'));
+        if (v.contains("/") || v.contains(".com")) {
+            String url = v.matches("(?i)^https?://.*") ? v : "https://" + v;
+            java.net.URI u;
+            try {
+                u = java.net.URI.create(url.replace(" ", ""));
+            } catch (Exception e) {
+                throw new IllegalArgumentException("Link ya " + name + " si sahihi");
+            }
+            String h = u.getHost() == null ? "" : u.getHost().toLowerCase();
+            boolean ok = h.equals(host) || h.endsWith("." + host) || (host.equals("facebook.com") && h.equals("fb.com"));
+            if (!ok || u.getPath() == null || u.getPath().replace("/", "").isEmpty())
+                throw new IllegalArgumentException("Weka link ya " + name + " yenyewe (" + host + "/...)");
+            String q = u.getRawQuery();
+            String out = "https://" + (h.startsWith("www.") || h.startsWith("m.") || h.startsWith("vm.") ? h : "www." + h)
+                    + u.getRawPath() + (q != null && host.equals("facebook.com") && q.startsWith("id=") ? "?" + q : "");
+            if (out.length() > 200)
+                throw new IllegalArgumentException("Link ya " + name + " ni ndefu mno");
+            return out;
+        }
+        String handle = v.startsWith("@") ? v.substring(1) : v;
+        if (!HANDLE.matcher(handle).matches())
+            throw new IllegalArgumentException("Jina la " + name + " si sahihi: " + v);
+        return base + prefix + handle;
+    }
+
+    /** The name customers see: their nickname if they set one, else their real name (owner, 2026-12-07). */
+    public static String publicName(BarStaff staff) {
+        String nick = staff.getNickname() == null ? "" : staff.getNickname().trim();
+        return nick.isEmpty() ? fullName(staff) : nick;
     }
 
     public static String fullName(BarStaff staff) {
