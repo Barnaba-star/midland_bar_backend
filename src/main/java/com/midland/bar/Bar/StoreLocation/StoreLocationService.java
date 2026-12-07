@@ -332,6 +332,34 @@ public class StoreLocationService {
 
     // ---- Gawa mzigo: an item's stock split over the stores --------------------
 
+    /** For a waiter choosing where an order is taken from: each store, its keepers, and (with an item) what it holds. */
+    @Transactional
+    public Response<List<Map<String, Object>>> storesForOrder(String serviceUid) {
+        List<StoreLocation> stores = list().getData();
+        Map<String, Integer> qty = new HashMap<>();
+        if (serviceUid != null && !serviceUid.isBlank() && item(serviceUid) != null) {
+            Object rows = split(serviceUid).getData().get("stores");
+            if (rows instanceof List<?> l)
+                for (Object o : l)
+                    if (o instanceof Map<?, ?> m)
+                        qty.put(String.valueOf(m.get("uid")), ((Number) m.get("quantity")).intValue());
+        }
+        Map<String, Integer> keepers = new HashMap<>();
+        keeperRepository.findAllInBranch(branch()).forEach(k -> keepers.merge(k.getStoreLocationUid(), 1, Integer::sum));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (StoreLocation st : stores) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("uid", st.getUid());
+            row.put("name", st.getName());
+            row.put("mainStore", Boolean.TRUE.equals(st.getMainStore()));
+            row.put("keepers", keepers.getOrDefault(st.getUid(), 0));
+            if (qty.containsKey(st.getUid()))
+                row.put("quantity", qty.get(st.getUid()));
+            out.add(row);
+        }
+        return new Response<>(out);
+    }
+
     /**
      * Where an item's stock sits: its total (stockQuantity) and each store's
      * share; Main Store holds what the others do not (never below 0 shown).

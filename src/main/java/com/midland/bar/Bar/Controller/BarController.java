@@ -28,6 +28,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class BarController {
     private final BarService barService;
+    private final com.midland.bar.Bar.StoreLocation.StoreLocationService storeLocationService;
     private final com.midland.bar.Bar.Service.DebtService debtServiceForNotes;
     private final com.midland.bar.Bar.Service.OtherCommissionService otherCommissionService;
     private final StockService stockService;
@@ -254,6 +255,16 @@ public class BarController {
                 && new com.midland.bar.Config.Security.AuthChecker().hasPermissionOrRoot("RECEIVE_ORDERS");
         String station = seesOrders ? com.midland.bar.Bar.Service.OrderStation.mine() : null;
         return liveEvents.subscribe(com.midland.bar.Config.Security.LoggerUser.getBranchUIDOrMain(), seesOrders, station);
+    }
+
+    /**
+     * Staff Sell > Ongeza huduma: the counters / stores an item can be taken
+     * from, with what each holds of it when service is given (owner, 2026-12-07).
+     */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('VIEW_SALES')")
+    @GetMapping("/staffSell/stores")
+    public Response<java.util.List<java.util.Map<String, Object>>> staffSellStores(@RequestParam(value = "service", required = false) String service) {
+        return storeLocationService.storesForOrder(service);
     }
 
     /** Staff Sell: who a bill can be handed to - the branch's other staff, by name. */

@@ -20,6 +20,10 @@ public interface StaffOrderRepository extends JpaRepository<StaffOrder, String> 
     @Query("SELECT o FROM StaffOrder o WHERE o.salesOpenedUid = :billUid AND o.branchUid = :branchUID AND o.status = 'DRAFT' AND COALESCE(o.station, 'COUNTER') = :station")
     Optional<StaffOrder> findDraft(@Param("billUid") String billUid, @Param("branchUID") String branchUID, @Param("station") String station);
 
+    /** The draft for one station and one chosen store ('' = no store chosen). */
+    @Query("SELECT o FROM StaffOrder o WHERE o.salesOpenedUid = :billUid AND o.branchUid = :branchUID AND o.status = 'DRAFT' AND COALESCE(o.station, 'COUNTER') = :station AND COALESCE(o.storeLocationUid, '') = :store")
+    Optional<StaffOrder> findDraftAt(@Param("billUid") String billUid, @Param("branchUID") String branchUID, @Param("station") String station, @Param("store") String store);
+
     @Query("SELECT o FROM StaffOrder o WHERE o.uid = :uid AND o.branchUid = :branchUID")
     Optional<StaffOrder> findByUid(@Param("uid") String uid, @Param("branchUID") String branchUID);
 

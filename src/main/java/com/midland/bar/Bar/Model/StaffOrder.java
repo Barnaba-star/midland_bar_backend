@@ -53,6 +53,16 @@ public class StaffOrder extends TenantEntity {
     @Column(name = "station", length = 12)
     private String station;
 
+    /**
+     * The store / counter the waiter chose to take it from (owner, 2026-12-07):
+     * only that store's keepers see and receive it. Null = any (as before).
+     */
+    @Column(name = "store_location_uid")
+    private String storeLocationUid;
+
+    @Column(name = "store_name", length = 60)
+    private String storeName;
+
     @Column(name = "status", length = 12, nullable = false)
     private String status = DRAFT;
 

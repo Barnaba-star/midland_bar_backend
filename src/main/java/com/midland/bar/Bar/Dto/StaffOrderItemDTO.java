@@ -20,4 +20,7 @@ public class StaffOrderItemDTO {
 
     /** COLD or WARM for a drink, as the customer asked; empty = not said. */
     private String serving;
+
+    /** The store / counter it is taken from; empty = any (owner, 2026-12-07). */
+    private String storeUid;
 }

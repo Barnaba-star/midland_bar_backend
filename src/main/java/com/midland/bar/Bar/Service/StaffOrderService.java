@@ -24,6 +24,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 
 /**
@@ -37,6 +38,9 @@ import java.util.Optional;
 @RequiredArgsConstructor
 @Slf4j
 public class StaffOrderService {
+
+    private final com.midland.bar.Bar.StoreLocation.StoreLocationRepository storeLocationRepository;
+    private final com.midland.bar.Bar.StoreLocation.StoreKeeperRepository storeKeeperRepository;
 
     /** Marks a plain return (Rudisha) in an exchange note. */
     public static final String RETURN_NOTE = "RUDISHA";
@@ -83,9 +87,21 @@ public class StaffOrderService {
 
         // Each item to its station (counter, kitchen, Biss, juice, shisha): one draft per station.
         String station = stationFor(service, branchUID);
-        StaffOrder order = staffOrderRepository.findDraft(bill.getUid(), branchUID, station).orElseGet(() -> {
+        // The counter / store the waiter chose (owner, 2026-12-07): one draft per station and store.
+        com.midland.bar.Bar.StoreLocation.StoreLocation store = null;
+        if (dto.getStoreUid() != null && !dto.getStoreUid().isBlank()) {
+            store = storeLocationRepository.findInBranch(dto.getStoreUid().trim(), branchUID).orElse(null);
+            if (store == null)
+                return new Response<>("Store hiyo haipo tena - chagua nyingine");
+        }
+        final com.midland.bar.Bar.StoreLocation.StoreLocation chosen = store;
+        StaffOrder order = staffOrderRepository.findDraftAt(bill.getUid(), branchUID, station, chosen == null ? "" : chosen.getUid()).orElseGet(() -> {
             StaffOrder o = new StaffOrder();
             o.setStation(station);
+            if (chosen != null) {
+                o.setStoreLocationUid(chosen.getUid());
+                o.setStoreName(chosen.getName());
+            }
             o.setSalesOpenedUid(bill.getUid());
             o.setSalesCode(bill.getSalesCode());
             o.setStaffUid(bill.getStaffUid());
@@ -321,7 +337,47 @@ public class StaffOrderService {
 
     /** What the supervisor still has to decide, oldest first. */
     public Response<List<StaffOrder>> pending() {
-        return new Response<>(forMyStation(staffOrderRepository.findPending(branch())));
+        Set<String> mine = myStores();
+        Set<String> kept = keptStores();
+        return new Response<>(forMyStation(staffOrderRepository.findPending(branch())).stream()
+                .filter(o -> seesStore(o, mine, kept)).toList());
+    }
+
+    /** The stores the signed-in login keeps; empty when none (or not a user login). */
+    private Set<String> myStores() {
+        try {
+            String userUid = LoggerUser.getUser().getUid();
+            Set<String> out = new java.util.HashSet<>();
+            storeKeeperRepository.findForUser(branch(), userUid).forEach(k -> out.add(k.getStoreLocationUid()));
+            return out;
+        } catch (RuntimeException notAUser) {
+            return Set.of();
+        }
+    }
+
+    /** Stores in the branch that have at least one keeper. */
+    private Set<String> keptStores() {
+        Set<String> out = new java.util.HashSet<>();
+        storeKeeperRepository.findAllInBranch(branch()).forEach(k -> out.add(k.getStoreLocationUid()));
+        return out;
+    }
+
+    /**
+     * An order for a chosen store goes to that store's keepers only (owner,
+     * 2026-12-07). Wider logins (manager, CEO - no station role) see every one;
+     * a store nobody keeps is seen by every station, so nothing waits for ever.
+     */
+    private static boolean seesStore(StaffOrder o, Set<String> mine, Set<String> kept) {
+        return seesStore(o.getStoreLocationUid(), OrderStation.mine() != null, mine, kept);
+    }
+
+    /** @param stationLogin a COUNTER / CHEF / ... login (not a manager's) */
+    static boolean seesStore(String st, boolean stationLogin, Set<String> mine, Set<String> kept) {
+        if (st == null || !stationLogin)
+            return true;
+        if (mine.contains(st))
+            return true;
+        return !kept.contains(st);
     }
 
     /** A COUNTER login sees counter orders only, a CHEF kitchen orders only; wider roles see all. */
@@ -375,6 +431,8 @@ public class StaffOrderService {
         if (!StaffOrder.SENT.equals(order.getStatus()))
             return new Response<>("Order on " + order.getSalesCode() + " has already been " + order.getStatus().toLowerCase());
         requireMyStation(order);
+        if (!seesStore(order, myStores(), keptStores()))
+            throw new BusinessException("Oda ya " + order.getSalesCode() + " ni ya " + order.getStoreName());
 
         // A change: what came back goes off the bill first (back to the store, commission and all).
         for (StaffOrderLine line : order.getLines()) {
@@ -422,6 +480,8 @@ public class StaffOrderService {
         if (!StaffOrder.SENT.equals(order.getStatus()))
             return new Response<>("Order on " + order.getSalesCode() + " has already been " + order.getStatus().toLowerCase());
         requireMyStation(order);
+        if (!seesStore(order, myStores(), keptStores()))
+            throw new BusinessException("Oda ya " + order.getSalesCode() + " ni ya " + order.getStoreName());
         order.setStatus(StaffOrder.REJECTED);
         order.setRejectReason(dto.getReason().trim());
         order.setDecidedAt(LocalDateTime.now());
