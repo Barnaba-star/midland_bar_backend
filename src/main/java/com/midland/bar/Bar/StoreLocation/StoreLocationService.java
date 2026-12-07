@@ -335,9 +335,15 @@ public class StoreLocationService {
     /** For a waiter choosing where an order is taken from: each store, its keepers, and (with an item) what it holds. */
     @Transactional
     public Response<List<Map<String, Object>>> storesForOrder(String serviceUid) {
+        // Drinks only - what the counter hands out (owner, 2026-12-07): food,
+        // shisha, pool, juice go their usual way, so no question is asked.
+        BarServiceEntity asked = serviceUid == null || serviceUid.isBlank() ? null : item(serviceUid);
+        if (asked != null && !com.midland.bar.Bar.Service.OrderStation.COUNTER.equals(
+                com.midland.bar.Bar.Service.OrderStation.forItem(asked.getServiceName(), asked.getCategory())))
+            return new Response<>(new ArrayList<>());
         List<StoreLocation> stores = list().getData();
         Map<String, Integer> qty = new HashMap<>();
-        if (serviceUid != null && !serviceUid.isBlank() && item(serviceUid) != null) {
+        if (asked != null) {
             Object rows = split(serviceUid).getData().get("stores");
             if (rows instanceof List<?> l)
                 for (Object o : l)

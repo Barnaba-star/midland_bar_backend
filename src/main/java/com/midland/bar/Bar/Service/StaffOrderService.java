@@ -89,7 +89,8 @@ public class StaffOrderService {
         String station = stationFor(service, branchUID);
         // The counter / store the waiter chose (owner, 2026-12-07): one draft per station and store.
         com.midland.bar.Bar.StoreLocation.StoreLocation store = null;
-        if (dto.getStoreUid() != null && !dto.getStoreUid().isBlank()) {
+        // Only drinks (the counter's) are taken from a chosen store (owner, 2026-12-07).
+        if (OrderStation.COUNTER.equals(station) && dto.getStoreUid() != null && !dto.getStoreUid().isBlank()) {
             store = storeLocationRepository.findInBranch(dto.getStoreUid().trim(), branchUID).orElse(null);
             if (store == null)
                 return new Response<>("Store hiyo haipo tena - chagua nyingine");
