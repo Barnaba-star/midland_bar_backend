@@ -7,7 +7,6 @@ import com.midland.bar.Config.Security.StaffSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -47,6 +46,8 @@ public class StaffPhotoController {
             "image/webp", ".webp");
 
     private final BarStaffRepository barStaffRepository;
+    /** S3 when set, else the disk (owner, 2026-12-07). */
+    private final com.midland.bar.DataCare.FileStore fileStore;
 
     @Value("${file.upload-dir}")
     private String uploadDir;
@@ -73,10 +74,14 @@ public class StaffPhotoController {
         if (list.size() >= MAX)
             return ResponseEntity.badRequest().body(Map.of("code", "MAX_PHOTOS", "message", "Picha tano tu - futa moja kwanza"));
         try {
-            Path dir = Paths.get(uploadDir);
-            Files.createDirectories(dir);
             String name = "staff-" + UUID.randomUUID() + ext;
-            Files.copy(file.getInputStream(), dir.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+            Path tmp = Files.createTempFile("staff-photo-", ext);
+            try {
+                Files.copy(file.getInputStream(), tmp, StandardCopyOption.REPLACE_EXISTING);
+                fileStore.put(name, tmp, file.getContentType());
+            } finally {
+                Files.deleteIfExists(tmp);
+            }
             list.add(name);
             staff.photoList(list);
             barStaffRepository.save(staff);
@@ -107,7 +112,7 @@ public class StaffPhotoController {
         staff.photoList(list);
         barStaffRepository.save(staff);
         try {
-            Files.deleteIfExists(Paths.get(uploadDir).resolve(name));
+            fileStore.delete(name);
         } catch (IOException e) {
             log.warn("Could not remove staff photo {}", name);
         }
@@ -123,14 +128,19 @@ public class StaffPhotoController {
     public ResponseEntity<Resource> photo(@PathVariable String name) {
         if (name == null || !FILE.matcher(name).matches())
             return ResponseEntity.notFound().build();
-        Path p = Paths.get(uploadDir).resolve(name);
-        if (!Files.isRegularFile(p))
+        java.io.InputStream in;
+        try {
+            in = fileStore.open(name);
+        } catch (IOException e) {
+            in = null;
+        }
+        if (in == null)
             return ResponseEntity.notFound().build();
         MediaType type = name.endsWith(".png") ? MediaType.IMAGE_PNG
                 : name.endsWith(".webp") ? MediaType.parseMediaType("image/webp") : MediaType.IMAGE_JPEG;
         // A new picture gets a new name, so a copy can be kept for long.
         return ResponseEntity.ok().contentType(type)
                 .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePublic())
-                .body(new FileSystemResource(p));
+                .body(new org.springframework.core.io.InputStreamResource(in));
     }
 }

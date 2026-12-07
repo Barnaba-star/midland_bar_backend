@@ -32,6 +32,21 @@
 		<maven.compiler.target>21</maven.compiler.target>
 	</properties>
 	<dependencies>
+		<!-- Archive files and pictures on S3-compatible storage (Cloudflare R2...) when configured (owner, 2026-12-07). -->
+		<dependency>
+			<groupId>software.amazon.awssdk</groupId>
+			<artifactId>s3</artifactId>
+			<version>2.29.52</version>
+			<exclusions>
+				<exclusion><groupId>software.amazon.awssdk</groupId><artifactId>netty-nio-client</artifactId></exclusion>
+				<exclusion><groupId>software.amazon.awssdk</groupId><artifactId>apache-client</artifactId></exclusion>
+			</exclusions>
+		</dependency>
+		<dependency>
+			<groupId>software.amazon.awssdk</groupId>
+			<artifactId>url-connection-client</artifactId>
+			<version>2.29.52</version>
+		</dependency>
 		<!-- Waiter push alarm (owner, 2026-11-15). -->
 		<dependency>
 			<groupId>com.google.firebase</groupId>
