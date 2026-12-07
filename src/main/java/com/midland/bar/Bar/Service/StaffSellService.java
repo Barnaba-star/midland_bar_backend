@@ -51,6 +51,7 @@ public class StaffSellService {
     /** For a shortage recorded with the handover; looked up late to keep the services' wiring simple. */
     private final org.springframework.beans.factory.ObjectProvider<BarService> barServiceProvider;
     private final LoyaltyService loyaltyService;
+    private final com.midland.bar.Bar.Repository.StaffOrderRepository staffOrderRepository;
     private final StaffCodeService staffCodeService;
     private final org.springframework.beans.factory.ObjectProvider<com.midland.bar.Bar.Referrer.ReferrerService> referrerProvider;
     private final org.springframework.beans.factory.ObjectProvider<com.midland.bar.Bar.Table.BarTableService> tableServiceProvider;
@@ -265,6 +266,8 @@ public class StaffSellService {
         LocalDateTime now = LocalDateTime.now();
         bills.forEach(b -> b.setHandoverSentAt(now));
         salesOpenedRepository.saveAll(bills);
+        // Handed over: the empty bills go, so Chagua bill is left clean (owner, 2026-12-07).
+        dropEmptyBills(staff.get().getUid());
         log.info("{} sent {} bill(s) of staff {} for handover", LoggerUser.getEmail(), bills.size(), staff.get().getUid());
         return new Response<>(bills.size());
     }
@@ -386,12 +389,36 @@ public class StaffSellService {
                 shortage = total - handed;
             }
         }
+        dropEmptyBills(staff.get().getUid());
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("method", method);
         out.put("bills", now.size());
         out.put("amount", total);
         out.put("shortage", shortage);
         return new Response<>(out);
+    }
+
+    /**
+     * Cancels the staff member's open bills that have nothing on them - no line,
+     * no amount, no order waiting to go on - the way "Futa" does one by one.
+     * No sale or money goes with them. Their codes are free again.
+     */
+    private int dropEmptyBills(String staffUid) {
+        List<SalesOpened> empty = salesOpenedRepository.findOpenBillsByStaff(staffUid, LoggerUser.getBranchUIDOrMain()).stream()
+                .filter(b -> "PENDING".equals(b.getPaymentStatus()))
+                .filter(b -> b.getBill() == null || b.getBill() <= 0)
+                .filter(b -> barSalesRepository.countLines(b.getUid()) == 0)
+                .filter(b -> staffOrderRepository.countUndecided(b.getUid()) == 0)
+                .toList();
+        if (empty.isEmpty())
+            return 0;
+        empty.forEach(b -> {
+            b.setPaymentStatus("CANCELLED");
+            b.delete();
+        });
+        salesOpenedRepository.saveAll(empty);
+        log.info("{} cancelled {} empty bill(s) of staff {} at handover", LoggerUser.getEmail(), empty.size(), staffUid);
+        return empty.size();
     }
 
     private static List<Map<String, Object>> methodRows(Map<String, long[]> byMethod) {
@@ -488,6 +515,9 @@ public class StaffSellService {
         staff.setDutyChangedAt(java.time.LocalDateTime.now());
         staff.update();
         barStaffRepository.save(staff);
+        // Namaliza zamu: empty bills do not wait for the next zamu (owner, 2026-12-07).
+        if (!on)
+            dropEmptyBills(staff.getUid());
         // Customers see it on their next load, not after the window's cache runs out.
         tableServiceProvider.ifAvailable(com.midland.bar.Bar.Table.BarTableService::forgetViews);
         log.info("{} {} zamu ({})", fullName(staff), on ? "started" : "ended", LoggerUser.getEmail());
