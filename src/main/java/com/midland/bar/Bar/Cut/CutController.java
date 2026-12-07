@@ -70,6 +70,13 @@ public class CutController {
         return cutService.create(request);
     }
 
+    /** Huduma > Andika mwenyewe: a food huduma from a malighafi in several vipimo, each priced (owner, 2026-12-07). */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('SAVE_SERVICE')")
+    @PostMapping("/food")
+    public Response<Map<String, Object>> food(@RequestBody CutService.FoodRequest request) {
+        return cutService.food(request);
+    }
+
     @PreAuthorize("@authChecker.hasPermissionOrRoot('SAVE_SERVICE')")
     @PostMapping("/stop/{rawUid}")
     public Response<Map<String, Object>> stop(@PathVariable String rawUid) {

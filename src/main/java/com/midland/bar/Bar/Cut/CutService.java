@@ -284,6 +284,98 @@ public class CutService {
         return new Response<>(view(raw));
     }
 
+    @Data
+    public static class FoodRequest {
+        /** The huduma as the customer sees it: Nyama ya Mbuzi. */
+        private String name;
+        /** The kundi's aina (FOOD when left out). */
+        private String category;
+        /** The malighafi it is made from: picked from Mipangilio (catalogUid) or typed (malighafiName). */
+        private String malighafiCatalogUid;
+        private String malighafiName;
+        private String unit;
+        /** Every kipimo it is sold in, each with its price: Mshikaki 2,000, Portion 6,000, Nusu 15,000. */
+        private List<Vipimo> vipimo;
+    }
+
+    @Data
+    public static class Vipimo {
+        private String name;
+        private Integer price;
+    }
+
+    /**
+     * POS > Setting > Huduma > Andika mwenyewe (owner, 2026-12-07): one huduma
+     * of food made from a malighafi and sold in several vipimo - Nyama ya Mbuzi
+     * by Mshikaki, Portion, Nusu and Robo, each at its own price. The malighafi
+     * comes into the branch store if it is not there, each kipimo becomes a
+     * piece of it, and each piece's huduma ("Nyama ya Mbuzi Mshikaki") sells
+     * from that piece, one a sale.
+     */
+    @Transactional
+    public Response<Map<String, Object>> food(FoodRequest req) {
+        if (LoggerUser.getBranchUID() == null)
+            return new Response<>("Choose a branch first");
+        String name = req == null || req.getName() == null ? "" : req.getName().trim();
+        if (name.isEmpty())
+            return new Response<>("Andika jina la huduma, mfano Nyama ya Mbuzi");
+        if (name.length() > 80)
+            return new Response<>("Jina ni refu mno");
+        List<Vipimo> vipimo = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Vipimo v : req.getVipimo() == null ? List.<Vipimo>of() : req.getVipimo()) {
+            String k = v == null || v.getName() == null ? "" : v.getName().trim();
+            if (k.isEmpty())
+                continue;
+            if (!seen.add(k.toLowerCase()))
+                return new Response<>(k + " imechaguliwa mara mbili");
+            if (v.getPrice() == null || v.getPrice() <= 0)
+                return new Response<>("Weka bei ya " + k);
+            vipimo.add(v);
+        }
+        if (vipimo.isEmpty())
+            return new Response<>("Chagua angalau kipimo kimoja, mfano Mshikaki");
+        boolean fromCatalog = req.getMalighafiCatalogUid() != null && !req.getMalighafiCatalogUid().isBlank();
+        if (!fromCatalog && (req.getMalighafiName() == null || req.getMalighafiName().isBlank()))
+            return new Response<>("Chagua malighafi yake, mfano Nyama ya Mbuzi");
+
+        NewRequest raw = new NewRequest();
+        raw.setCatalogUid(fromCatalog ? req.getMalighafiCatalogUid() : null);
+        raw.setName(req.getMalighafiName());
+        raw.setUnit(req.getUnit());
+        raw.setCategory(req.getCategory());
+        Response<Map<String, Object>> made = create(raw);
+        if (made.getData() == null)
+            return made;
+        String rawUid = (String) made.getData().get("uid");
+
+        String category = barServiceRepository
+                .findBarServiceByUID(rawUid, LoggerUser.getBranchUID()).map(BarServiceEntity::getCategory).orElse("FOOD");
+        if (req.getCategory() != null && !req.getCategory().isBlank())
+            category = req.getCategory().trim().toUpperCase();
+        List<CutPiece> pieces = new ArrayList<>();
+        for (Vipimo v : vipimo) {
+            BarServiceDTO dto = new BarServiceDTO();
+            dto.setKind("SERVICE");
+            dto.setCategory(category);
+            dto.setServiceName(name + " " + v.getName().trim());
+            dto.setDescription(name);
+            dto.setPrice(v.getPrice());
+            dto.setStockSource("NONE");
+            Response<BarServiceEntity> saved = barService.saveBarService(dto);
+            if (saved.getData() == null) {
+                org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+                return new Response<>(v.getName().trim() + ": " + saved.getMessage());
+            }
+            pieces.add(new CutPiece(null, v.getName().trim(), null, null, saved.getData().getUid()));
+        }
+        Response<Map<String, Object>> done = setPieces(rawUid, pieces);
+        if (done.getData() == null)
+            org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+        log.info("{} added {} ({} vipimo) from {}", LoggerUser.getEmail(), name, vipimo.size(), made.getData().get("name"));
+        return done;
+    }
+
     /** Back to an ordinary stock item; its pieces stay as stock items of their own. */
     @Transactional
     public Response<Map<String, Object>> stopCutting(String rawUid) {
