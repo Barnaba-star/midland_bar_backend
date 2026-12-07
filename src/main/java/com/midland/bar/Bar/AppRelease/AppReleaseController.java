@@ -30,7 +30,12 @@ import java.util.regex.Pattern;
 @RestController
 public class AppReleaseController {
 
-    private static final Pattern NAME = Pattern.compile("^baronixtz-(\\d+)\\.(\\d+)\\.(\\d+)\\.apk$");
+    /**
+     * baronixtz-1.0.236.apk (all phones, as before), or one per phone kind
+     * (owner, 2026-12-07, a light app): -arm64 for today's phones, -armv7 for
+     * old 32-bit ones - about a third of the size each.
+     */
+    private static final Pattern NAME = Pattern.compile("^baronixtz-(\\d+)\\.(\\d+)\\.(\\d+)(?:-(arm64|armv7))?\\.apk$");
     private static final MediaType APK = MediaType.parseMediaType("application/vnd.android.package-archive");
 
     @Value("${file.upload-dir}")
@@ -40,26 +45,47 @@ public class AppReleaseController {
         return new File(uploadDir, "app");
     }
 
-    /** {version, file, mb} of the newest APK there, or empty data when none. */
+    /**
+     * {version, file, mb} of the newest APK for this phone, or empty data when
+     * none. abi: "armv7" for an old 32-bit phone; anything else (or none - the
+     * apps before 1.0.236 send none) gets today's phones' file. "files" lists
+     * each kind of the newest version, for the download page.
+     */
     @GetMapping("/public/app/latest")
-    public ResponseEntity<Map<String, Object>> latest() {
+    public ResponseEntity<Map<String, Object>> latest(@org.springframework.web.bind.annotation.RequestParam(required = false) String abi) {
         File[] files = dir().listFiles((d, n) -> NAME.matcher(n).matches());
         Map<String, Object> out = new LinkedHashMap<>();
         if (files != null && files.length > 0) {
-            File newest = Arrays.stream(files).max(Comparator.comparingLong(AppReleaseController::rank)).get();
-            Matcher m = NAME.matcher(newest.getName());
+            long top = Arrays.stream(files).mapToLong(AppReleaseController::rank).max().getAsLong();
+            Map<String, File> kinds = new LinkedHashMap<>();
+            for (File f : files) {
+                if (rank(f) != top) continue;
+                Matcher m = NAME.matcher(f.getName());
+                m.matches();
+                kinds.put(m.group(4) == null ? "all" : m.group(4), f);
+            }
+            String want = "armv7".equalsIgnoreCase(abi) ? "armv7" : "arm64";
+            File pick = kinds.getOrDefault(want, kinds.getOrDefault("all", kinds.values().iterator().next()));
+            Matcher m = NAME.matcher(pick.getName());
             m.matches();
             out.put("version", m.group(1) + "." + m.group(2) + "." + m.group(3));
-            out.put("file", "/public/app/" + newest.getName());
-            out.put("mb", Math.round(newest.length() / 100000.0) / 10.0);
+            out.put("file", "/public/app/" + pick.getName());
+            out.put("mb", mb(pick));
+            Map<String, Object> each = new LinkedHashMap<>();
+            kinds.forEach((k, f) -> each.put(k, Map.of("file", "/public/app/" + f.getName(), "mb", mb(f))));
+            out.put("files", each);
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noCache()).body(Map.of("data", out));
     }
 
+    private static double mb(File f) {
+        return Math.round(f.length() / 100000.0) / 10.0;
+    }
+
     /** Old links and "just give me the app": straight to the newest file. */
     @GetMapping("/public/app/latest/download")
-    public ResponseEntity<Void> latestDownload() {
-        Object file = ((Map<?, ?>) latest().getBody().get("data")).get("file");
+    public ResponseEntity<Void> latestDownload(@org.springframework.web.bind.annotation.RequestParam(required = false) String abi) {
+        Object file = ((Map<?, ?>) latest(abi).getBody().get("data")).get("file");
         if (file == null) {
             return ResponseEntity.notFound().build();
         }
