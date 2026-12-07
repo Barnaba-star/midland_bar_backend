@@ -278,6 +278,10 @@ class BarTableTest {
         var view = tableService.customerView(token).getData();
         assertEquals(bill.getSalesCode(), ((java.util.Map<?, ?>) view.get("bill")).get("code"));
         assertFalse(((java.util.List<?>) view.get("menu")).isEmpty());
+        // The bill's QR shows only its own waiter (owner, 2026-12-07).
+        var shown = (java.util.List<java.util.Map<String, Object>>) view.get("waiters");
+        assertEquals(1, shown.size());
+        assertEquals(w.getUid(), shown.get(0).get("uid"));
         assertEquals(bill.getSalesCode(), actions.myBill(token, false).getData().get("code"));
 
         long sentBefore = staffOrderRepository.findAll().stream().filter(o -> bill.getUid().equals(o.getSalesOpenedUid())).count();

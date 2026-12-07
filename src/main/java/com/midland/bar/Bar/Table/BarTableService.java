@@ -139,6 +139,20 @@ public class BarTableService {
         return out;
     }
 
+    /** The one waiter who opened the bill (even off zamu - the bill is still theirs); none for a till bill. */
+    List<Map<String, Object>> waiterOfBill(String staffUid) {
+        if (staffUid == null)
+            return List.of();
+        var b = em.find(com.midland.bar.Bar.Model.BarStaff.class, staffUid);
+        if (b == null || Boolean.FALSE.equals(b.getIsActive()))
+            return List.of();
+        Map<String, Object> w = new LinkedHashMap<>();
+        w.put("uid", b.getUid());
+        w.put("name", com.midland.bar.Bar.Service.StaffSellService.fullName(b));
+        w.put("photo", b.getPhoto() == null ? null : "/public/staffPhoto/" + b.getPhoto());
+        return List.of(w);
+    }
+
     /** A waiter's zamu for the customers: true at work, false off, null never set. */
     public Boolean dutyOf(String staffUid) {
         if (staffUid == null)
@@ -235,7 +249,8 @@ public class BarTableService {
             info.put("payBank", i.getPayBank());
             view.put("info", info);
         });
-        view.put("waiters", waitersOnDuty(t.getBranchUid()));
+        // A bill's QR shows only the waiter whose bill it is; the table's QR all at work (owner, 2026-12-07).
+        view.put("waiters", bill != null ? waiterOfBill(bill.getStaffUid()) : waitersOnDuty(t.getBranchUid()));
         if (viewCache.size() > 2000)
             viewCache.clear();
         viewCache.put(key, Map.entry(System.currentTimeMillis() + VIEW_TTL_MS, view));
