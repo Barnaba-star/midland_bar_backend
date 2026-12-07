@@ -86,6 +86,18 @@ public class BarStaff extends TenantEntity {
     private String staffCode;
 
     /**
+     * A bodaboda who brings customers (owner, 2026-12-07): not a waiter - no
+     * PIN, not in the staff lists, cannot sell - but his code on a bill takes
+     * half the waiter's commission, paid by the cashier like any staff.
+     */
+    @Column(name = "referrer")
+    private Boolean referrer;
+
+    /** His ID number, when he has one (the name is written as on the ID). */
+    @Column(name = "id_number", length = 40)
+    private String idNumber;
+
+    /**
      * The login this staff member sells under. Sales are rung up by whoever
      * is logged in, and their commission lands on the staff row linked here -
      * created from the user's own details the first time they sell.

@@ -1112,6 +1112,9 @@ public class BarService {
         List<BarSaleStock> saleStock = new ArrayList<>();
         List<BarReports> reports = new ArrayList<>();
         List<Integer> sellerCuts = new ArrayList<>();
+        // A bodaboda brought this customer: half of every line's staff cut is his (owner, 2026-12-07).
+        String referrerUid = bill.getReferrerUid();
+        List<Integer> referrerCuts = new ArrayList<>();
         List<IncomeExpenses> pots = new ArrayList<>();
         Map<String, StockAndPurchase> purchasePots = getWeekByServices(services, weekStart);
         int added = 0;
@@ -1231,7 +1234,14 @@ public class BarService {
 
             // The seller's cut is the same staffAmount the report carries, so
             // what they are owed and what the report says always agree.
-            sellerCuts.add(report.getStaffAmount());
+            int staffCut = report.getStaffAmount() == null ? 0 : report.getStaffAmount();
+            int referrerCut = referrerUid == null ? 0 : referrerHalf(staffCut);
+            if (referrerUid != null) {
+                report.setReferrerUid(referrerUid);
+                report.setReferrerAmount(referrerCut);
+                referrerCuts.add(referrerCut);
+            }
+            sellerCuts.add(staffCut - referrerCut);
 
             BigDecimal amount = BigDecimal.valueOf(lineTotal);
             addIncomeExpense("Staff", amount, commission.getStaffPercent(), branchUID, weekStart, pots);
@@ -1271,6 +1281,8 @@ public class BarService {
         barSaleStockRepository.saveAll(saleStock);
         barReportsRepository.saveAll(reports);
         addStaffCommission(seller.getUid(), branchUID, today, sellerCuts);
+        if (referrerUid != null && !referrerCuts.isEmpty())
+            addStaffCommission(referrerUid, branchUID, today, referrerCuts);
         stockAndPurchaseRepository.saveAll(purchasePots.values());
 
         log.info(soldBy + " added " + lines.size() + " line(s) worth " + added + " to bill " + bill.getSalesCode());
@@ -1348,7 +1360,9 @@ public class BarService {
             List<BarReports> reports = barReportsRepository.findBySalesLine(line.getUid());
             int cut = 0;
             for (BarReports report : reports) {
-                cut += report.getStaffAmount() == null ? 0 : report.getStaffAmount();
+                // The bodaboda's half stays his: only the waiter's part moves.
+                cut += (report.getStaffAmount() == null ? 0 : report.getStaffAmount())
+                        - (report.getReferrerAmount() == null ? 0 : report.getReferrerAmount());
                 report.setBarStaff(to);
             }
             barReportsRepository.saveAll(reports);
@@ -1680,12 +1694,24 @@ public class BarService {
         Commission commission = service == null ? null : loadCommissionsByService(List.of(service)).get(service.getUid());
 
         int sellerCut = 0;
+        // The bodaboda's share of what comes off (owner, 2026-12-07): his half goes back with it.
+        Map<String, Integer> referrerBack = new HashMap<>();
         for (BarReports report : reports) {
+            int refHad = report.getReferrerAmount() == null ? 0 : report.getReferrerAmount();
             if (whole) {
                 sellerCut += report.getStaffAmount() == null ? 0 : report.getStaffAmount();
+                if (refHad != 0 && report.getReferrerUid() != null) {
+                    referrerBack.merge(report.getReferrerUid(), refHad, Integer::sum);
+                    sellerCut -= refHad;
+                }
             } else if (commission != null) {
                 int cut = calculatePercentage(commission.getStaffPercent(), amount);
-                sellerCut += cut;
+                int refCut = refHad == 0 || report.getReferrerUid() == null ? 0 : Math.min(refHad, referrerHalf(cut));
+                if (refCut != 0) {
+                    report.setReferrerAmount(refHad - refCut);
+                    referrerBack.merge(report.getReferrerUid(), refCut, Integer::sum);
+                }
+                sellerCut += cut - refCut;
                 report.setStaffAmount(minus(report.getStaffAmount(), cut));
                 report.setOwnerAmount(minus(report.getOwnerAmount(), calculatePercentage(commission.getOwnerPercent(), amount)));
                 report.setTraAmount(minus(report.getTraAmount(), calculatePercentage(commission.getTraPercent(), amount)));
@@ -1727,6 +1753,7 @@ public class BarService {
         }
         if (line.getBarStaff() != null && sellerCut != 0)
             addStaffCommission(line.getBarStaff().getUid(), branchUID, soldDay, List.of(-sellerCut));
+        referrerBack.forEach((who, back) -> addStaffCommission(who, branchUID, soldDay, List.of(-back)));
 
     }
 
@@ -3535,6 +3562,44 @@ public class BarService {
 
         return new ResponseList<>(barReportsRepository.findCurrentBarRevenueByService(LoggerUser.getBranchUID(), startDate, endDate));
     }
+    /** The bodaboda's half of a staff cut - fixed at half (owner, 2026-12-07). */
+    static int referrerHalf(int staffCut) {
+        return staffCut / 2;
+    }
+
+    /**
+     * A bodaboda's code put on a bill that already has lines: half of each
+     * line's staff cut moves from the waiter to him, on the day it was sold.
+     */
+    @Transactional
+    public void applyReferrer(SalesOpened bill) {
+        if (bill.getReferrerUid() == null)
+            return;
+        String branchUID = bill.getBranchUid();
+        moneyLock.hold(branchUID);
+        for (BarSales line : barSalesRepository.findLinesOfBill(bill.getUid())) {
+            if (line.getBarStaff() == null)
+                continue;
+            LocalDate soldDay = line.getSoldAt() != null ? line.getSoldAt().toLocalDate()
+                    : (line.getCreatedAt() != null ? line.getCreatedAt() : LocalDate.now());
+            List<BarReports> reports = barReportsRepository.findBySalesLine(line.getUid());
+            int moved = 0;
+            for (BarReports report : reports) {
+                if (report.getReferrerUid() != null)
+                    continue;
+                int half = referrerHalf(report.getStaffAmount() == null ? 0 : report.getStaffAmount());
+                report.setReferrerUid(bill.getReferrerUid());
+                report.setReferrerAmount(half);
+                moved += half;
+            }
+            barReportsRepository.saveAll(reports);
+            if (moved != 0) {
+                addStaffCommission(line.getBarStaff().getUid(), branchUID, soldDay, List.of(-moved));
+                addStaffCommission(bill.getReferrerUid(), branchUID, soldDay, List.of(moved));
+            }
+        }
+    }
+
     /***
      STAFF_COMMISSION_METHODS
      */

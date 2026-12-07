@@ -13,4 +13,6 @@ public class StaffBillDTO {
 
     /** VIP, Garden... (blank = Kawaida). */
     private String areaUid;
+    /** A bodaboda's code, when one brought the customer (owner, 2026-12-07). */
+    private String referrerCode;
 }

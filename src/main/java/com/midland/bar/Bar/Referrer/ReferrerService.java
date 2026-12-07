@@ -1,0 +1,149 @@
+package com.midland.bar.Bar.Referrer;
+
+import com.midland.bar.Bar.Model.BarStaff;
+import com.midland.bar.Bar.Model.SalesOpened;
+import com.midland.bar.Bar.Repository.BarStaffRepository;
+import com.midland.bar.Bar.Repository.SalesOpenedRepository;
+import com.midland.bar.Bar.Service.BarService;
+import com.midland.bar.Bar.Service.StaffCodeService;
+import com.midland.bar.Config.Security.LoggerUser;
+import com.midland.bar.Config.Security.StaffSession;
+import com.midland.bar.Utils.Responses.Response;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.*;
+
+/**
+ * Bodaboda (owner, 2026-12-07): a rider who brings a customer is registered
+ * once - name as on his ID, phone - and gets a code for good (B4821). Put on
+ * a bill, his code takes half of the waiter's commission on it; the cashier
+ * pays him in Ripoti ya Watumishi like any staff. Any waiter can use his code.
+ */
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class ReferrerService {
+
+    public static final String CATEGORY = "Bodaboda";
+
+    private final BarStaffRepository barStaffRepository;
+    private final SalesOpenedRepository salesOpenedRepository;
+    private final StaffCodeService staffCodeService;
+    private final BarService barService;
+
+    private static String branch() {
+        return LoggerUser.getBranchUIDOrMain();
+    }
+
+    /** 0712 345 678, +255712345678, 255712... -> 0712345678. */
+    static String phone(String raw) {
+        if (raw == null)
+            return null;
+        String d = raw.replaceAll("[^0-9]", "");
+        if (d.startsWith("255") && d.length() == 12)
+            d = "0" + d.substring(3);
+        if (d.length() == 9)
+            d = "0" + d;
+        return d.matches("0[67]\\d{8}") ? d : null;
+    }
+
+    public static Map<String, Object> view(BarStaff s) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("uid", s.getUid());
+        m.put("code", s.getStaffCode());
+        m.put("name", ((s.getFirstName() == null ? "" : s.getFirstName()) + " " + (s.getLastName() == null ? "" : s.getLastName())).trim());
+        String p = s.getPhoneNumber();
+        // The waiter sees enough to tell him apart, not his whole number.
+        m.put("phone", p == null || p.length() < 4 ? p : p.substring(0, 4) + "***" + p.substring(p.length() - 3));
+        return m;
+    }
+
+    private Optional<BarStaff> byCode(String code) {
+        String c = StaffCodeService.normalise(code);
+        if (c.isEmpty())
+            return Optional.empty();
+        if (c.matches("\\d{4}"))
+            c = "B" + c; // typed without the B
+        return barStaffRepository.findByStaffCode(c, branch()).filter(s -> Boolean.TRUE.equals(s.getReferrer()));
+    }
+
+    public Response<Map<String, Object>> find(String code) {
+        return byCode(code).map(s -> new Response<>(view(s))).orElseGet(() -> new Response<>("Hakuna bodaboda mwenye code hiyo"));
+    }
+
+    /** {name, phone, idNumber?}: registered once; the same phone gets his code back. */
+    @Transactional
+    public Response<Map<String, Object>> register(Map<String, String> body) {
+        String name = body == null || body.get("name") == null ? "" : body.get("name").trim().replaceAll("\\s+", " ");
+        String phone = phone(body == null ? null : body.get("phone"));
+        String id = body == null || body.get("idNumber") == null ? null : body.get("idNumber").trim();
+        if (name.length() < 3 || !name.contains(" "))
+            return new Response<>("Andika majina mawili kama yalivyo kwenye kitambulisho");
+        if (phone == null)
+            return new Response<>("Namba ya simu si sahihi (mfano 0712345678)");
+        List<BarStaff> same = barStaffRepository.findReferrersByPhone(phone, branch());
+        if (!same.isEmpty()) {
+            Map<String, Object> v = view(same.get(0));
+            v.put("existing", true);
+            return new Response<>(v);
+        }
+        BarStaff s = new BarStaff();
+        int cut = name.indexOf(' ');
+        s.setFirstName(name.substring(0, cut));
+        s.setLastName(name.substring(cut + 1));
+        s.setPhoneNumber(phone);
+        s.setIdNumber(id == null || id.isEmpty() ? null : (id.length() > 40 ? id.substring(0, 40) : id));
+        s.setReferrer(true);
+        s.setBarCategory(CATEGORY);
+        s.setDescription("Bodaboda - huleta wateja");
+        s.setStaffCode(staffCodeService.nextReferrerCode());
+        BarStaff saved = barStaffRepository.save(s);
+        log.info("{} registered bodaboda {} ({})", LoggerUser.getEmail(), saved.getStaffCode(), name);
+        Map<String, Object> v = view(saved);
+        v.put("existing", false);
+        return new Response<>(v);
+    }
+
+    /**
+     * His code on a bill, once: open (unpaid) and the waiter's own when signed
+     * in with code + PIN. Lines already on it are split too.
+     */
+    @Transactional
+    public Response<SalesOpened> attach(String billUid, String code) {
+        SalesOpened bill = salesOpenedRepository.findForUpdate(billUid, branch()).orElse(null);
+        if (bill == null)
+            return new Response<>("Bill haipo");
+        if (StaffSession.active() && !Objects.equals(StaffSession.staffUid(), bill.getStaffUid()))
+            return new Response<>("Si bill yako");
+        if (!"PENDING".equals(bill.getPaymentStatus()) || "CANCELLED".equals(bill.getStatus()))
+            return new Response<>("Bill " + bill.getSalesCode() + " imeshalipwa");
+        if (bill.getReferrerUid() != null)
+            return new Response<>("Bill hii tayari ina code ya " + bill.getReferrerName() + " (" + bill.getReferrerCode() + ")");
+        BarStaff rider = byCode(code).orElse(null);
+        if (rider == null)
+            return new Response<>("Hakuna bodaboda mwenye code hiyo");
+        bill.setReferrerUid(rider.getUid());
+        bill.setReferrerCode(rider.getStaffCode());
+        bill.setReferrerName(view(rider).get("name").toString());
+        bill.update();
+        SalesOpened saved = salesOpenedRepository.save(bill);
+        barService.applyReferrer(saved);
+        log.info("{} put bodaboda {} on bill {}", LoggerUser.getEmail(), rider.getStaffCode(), bill.getSalesCode());
+        return new Response<>(saved);
+    }
+
+    /** Manager's list of every bodaboda of the branch, codes and phones in full. */
+    public Response<List<Map<String, Object>>> list() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (BarStaff s : barStaffRepository.findReferrers(branch())) {
+            Map<String, Object> v = view(s);
+            v.put("phone", s.getPhoneNumber());
+            v.put("idNumber", s.getIdNumber());
+            out.add(v);
+        }
+        return new Response<>(out);
+    }
+}

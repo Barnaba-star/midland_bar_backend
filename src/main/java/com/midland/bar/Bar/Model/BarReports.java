@@ -50,6 +50,16 @@ public class BarReports extends TenantEntity {
     @Column(name = "staff_amount")
     private Integer staffAmount;
 
+    /**
+     * The bodaboda's half of staffAmount (owner, 2026-12-07): staffAmount stays
+     * the whole staff cut; the waiter's is staffAmount - referrerAmount.
+     */
+    @Column(name = "referrer_uid", length = 64)
+    private String referrerUid;
+
+    @Column(name = "referrer_amount")
+    private Integer referrerAmount;
+
     @Column(name = "maintenance_amount")
     private Integer maintenanceAmount;
 

@@ -77,6 +77,18 @@ public class StaffCodeService implements ApplicationRunner {
         return new ArrayList<>(free.subList(0, Math.min(count, free.size())));
     }
 
+    /** A bodaboda's code: B and 4 digits (B4821), held by no one anywhere, never reused (owner, 2026-12-07). */
+    public String nextReferrerCode() {
+        Set<String> taken = takenAnywhere();
+        List<String> free = new ArrayList<>();
+        for (int n = NEW_CODE_MIN; n <= NEW_CODE_MAX; n++)
+            if (!taken.contains("B" + n))
+                free.add("B" + n);
+        if (free.isEmpty())
+            throw new IllegalStateException("No free bodaboda codes left");
+        return free.get(RANDOM.nextInt(free.size()));
+    }
+
     /** A 4-digit PIN that passes StaffPinRules, for the staff member to change at first sign-in. */
     public static String randomPin() {
         while (true) {
@@ -129,6 +141,8 @@ public class StaffCodeService implements ApplicationRunner {
         for (BarStaff staff : barStaffRepository.findWithCode()) {
             if (normalise(staff.getStaffCode()).matches("\\d+"))
                 continue;
+            if (Boolean.TRUE.equals(staff.getReferrer()))
+                continue; // a bodaboda's B-code is his for good
             if (barStaffRepository.countOpenWork(staff.getUid()) > 0) {
                 log.info("Staff {} keeps their code until their open bills and orders are closed", staff.getUid());
                 continue;

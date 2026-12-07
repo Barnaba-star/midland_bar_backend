@@ -52,6 +52,7 @@ public class StaffSellService {
     private final org.springframework.beans.factory.ObjectProvider<BarService> barServiceProvider;
     private final LoyaltyService loyaltyService;
     private final StaffCodeService staffCodeService;
+    private final org.springframework.beans.factory.ObjectProvider<com.midland.bar.Bar.Referrer.ReferrerService> referrerProvider;
     private final org.springframework.beans.factory.ObjectProvider<com.midland.bar.Bar.Table.BarTableService> tableServiceProvider;
 
     /** Roles whose login may take the screen back from Staff Sell to POS. */
@@ -97,6 +98,13 @@ public class StaffSellService {
         if (staff.isEmpty())
             return new Response<>("No staff member has that code");
         staffOrderService.requireNoHandoverSent(staff.get().getUid());
+        // A bodaboda brought the customer: his code must be right before the bill opens.
+        String rider = dto.getReferrerCode() == null || dto.getReferrerCode().isBlank() ? null : dto.getReferrerCode().trim();
+        if (rider != null) {
+            Response<Map<String, Object>> found = referrerProvider.getObject().find(rider);
+            if (found.getData() == null)
+                return new Response<>(found.getMessage());
+        }
 
         // The staff code is the staff member's secret: bills carry their
         // initials instead (Juma Mussa → JM-1, JM-2).
@@ -124,6 +132,11 @@ public class StaffSellService {
             areaService.placeBill(bill, null); // their area was removed: Kawaida
         }
         SalesOpened saved = salesOpenedRepository.save(bill);
+        if (rider != null) {
+            Response<SalesOpened> withRider = referrerProvider.getObject().attach(saved.getUid(), rider);
+            if (withRider.getData() != null)
+                saved = withRider.getData();
+        }
         log.info("{} opened bill {} for staff {}", LoggerUser.getEmail(), saved.getSalesCode(), staff.get().getUid());
         return new Response<>(saved);
     }
@@ -422,7 +435,9 @@ public class StaffSellService {
         String c = StaffCodeService.normalise(code);
         if (c.isEmpty())
             return Optional.empty();
-        Optional<BarStaff> exact = barStaffRepository.findByStaffCode(c, LoggerUser.getBranchUIDOrMain());
+        // A bodaboda's code never opens Staff Sell (owner, 2026-12-07).
+        Optional<BarStaff> exact = barStaffRepository.findByStaffCode(c, LoggerUser.getBranchUIDOrMain())
+                .filter(s -> !Boolean.TRUE.equals(s.getReferrer()));
         if (exact.isPresent() || !c.matches("\\d+"))
             return exact;
         // "1" and "01" are 001 - staff will not always type the zeros.

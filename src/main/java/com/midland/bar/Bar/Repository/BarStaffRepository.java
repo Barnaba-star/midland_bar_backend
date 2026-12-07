@@ -23,6 +23,7 @@ public interface BarStaffRepository extends JpaRepository<BarStaff, String> {
     @Query("""
             SELECT s.uid as uid, s.staffCode as staffCode, s.firstName as firstName, s.middleName as middleName, s.lastName as lastName, s.dateOfBirth as dateOfBirth, s.phoneNumber as phoneNumber,
             s.description as description, s.gender as gender, s.barCategory as barCategory, s.isActive as active, s.userUid as userUid FROM BarStaff s  WHERE s.branchUid=:branchUID AND s.isActive=true
+              AND (s.referrer IS NULL OR s.referrer = false)
             """)
     List<BarProjection> findBarStaffList(String branchUID);
 
@@ -31,12 +32,20 @@ public interface BarStaffRepository extends JpaRepository<BarStaff, String> {
              SELECT s.uid as uid, s.staffCode as staffCode, s.firstName as firstName, s.middleName as middleName, s.lastName as lastName, s.dateOfBirth as dateOfBirth, s.phoneNumber as phoneNumber,
              s.description as description, s.gender as gender, s.barCategory as barCategory, s.isActive as active, s.userUid as userUid,
              (CASE WHEN s.pinHash IS NULL THEN false ELSE true END) as hasPin FROM BarStaff s  WHERE s.branchUid=:branchUID AND s.isActive=true
+               AND (s.referrer IS NULL OR s.referrer = false)
                AND (:category = '' OR s.barCategory = :category)
                AND (LOWER(CONCAT(COALESCE(s.firstName, ''), ' ', COALESCE(s.middleName, ''), ' ', COALESCE(s.lastName, ''))) LIKE :search ESCAPE '\\'
                     OR LOWER(COALESCE(s.phoneNumber, '')) LIKE :search ESCAPE '\\')
              ORDER BY s.firstName, s.lastName
             """)
     Page<BarProjection> findBarStaffPage(Pageable pageable, String branchUID, String search, String category);
+
+    /** Bodaboda of the branch by phone (owner, 2026-12-07). */
+    @Query("SELECT s FROM BarStaff s WHERE s.referrer = true AND s.branchUid = :branchUID AND s.isActive = true AND s.phoneNumber = :phone")
+    List<BarStaff> findReferrersByPhone(@Param("phone") String phone, @Param("branchUID") String branchUID);
+
+    @Query("SELECT s FROM BarStaff s WHERE s.referrer = true AND s.branchUid = :branchUID AND s.isActive = true ORDER BY s.firstName, s.lastName")
+    List<BarStaff> findReferrers(@Param("branchUID") String branchUID);
 
     /** Active staff by the code they type at Staff Sell. */
     @Query("SELECT s FROM BarStaff s WHERE UPPER(s.staffCode) = UPPER(:code) AND s.branchUid = :branchUID AND s.isActive = true")

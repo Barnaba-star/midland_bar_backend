@@ -50,6 +50,16 @@ public class SalesOpened extends TenantEntity {
     @Column(name = "staff_code")
     private String staffCode;
 
+    /** The bodaboda who brought the customer (owner, 2026-12-07): half the waiter's commission is his. */
+    @Column(name = "referrer_uid", length = 64)
+    private String referrerUid;
+
+    @Column(name = "referrer_code", length = 12)
+    private String referrerCode;
+
+    @Column(name = "referrer_name", length = 120)
+    private String referrerName;
+
     /** The table a customer ordered from (customers' window) - its orders keep landing on this bill until paid. */
     @Column(name = "table_uid", length = 64)
     private String tableUid;

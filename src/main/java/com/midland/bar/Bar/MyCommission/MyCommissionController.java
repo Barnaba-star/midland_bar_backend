@@ -89,8 +89,55 @@ public class MyCommissionController {
                 WHERE s.barStaff.uid = :staff AND s.branchUid = :branch AND s.isActive = true AND s.remainingAmount > 0
                 """, Number.class).setParameter("staff", who).setParameter("branch", branch).getSingleResult();
 
+        // Half of the bills a bodaboda brought went to his code (owner, 2026-12-07).
+        List<Object[]> toCodes = em.createQuery("""
+                SELECT r.createdAt, r.referrerUid, COALESCE(SUM(r.referrerAmount), 0), COUNT(DISTINCT r.barSales.salesOpened.uid)
+                FROM BarReports r
+                WHERE r.barStaff.uid = :staff AND r.branchUid = :branch AND r.isActive = true
+                  AND r.referrerUid IS NOT NULL AND r.createdAt >= :from
+                GROUP BY r.createdAt, r.referrerUid
+                """, Object[].class)
+                .setParameter("staff", who).setParameter("branch", branch).setParameter("from", from)
+                .getResultList();
+        long[] codes = new long[5]; // today, week, month, last month, year
+        Map<String, long[]> byRider = new LinkedHashMap<>(); // this month: amount, bills
+        for (Object[] r : toCodes) {
+            LocalDate d = (LocalDate) r[0];
+            long amt = num(r[2]);
+            if (d.equals(today)) codes[0] += amt;
+            if (!d.isBefore(weekStart)) codes[1] += amt;
+            if (!d.isBefore(monthStart)) {
+                codes[2] += amt;
+                long[] b = byRider.computeIfAbsent((String) r[1], k -> new long[2]);
+                b[0] += amt;
+                b[1] += num(r[3]);
+            }
+            if (!d.isBefore(lastMonthStart) && d.isBefore(monthStart)) codes[3] += amt;
+            if (!d.isBefore(yearStart)) codes[4] += amt;
+        }
+        List<Map<String, Object>> riders = new ArrayList<>();
+        for (var e : byRider.entrySet()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            barStaffRepository.findBarStaffByUID(e.getKey(), branch).ifPresent(b -> {
+                m.put("code", b.getStaffCode());
+                m.put("name", (Objects.toString(b.getFirstName(), "") + " " + Objects.toString(b.getLastName(), "")).trim());
+            });
+            m.put("amount", e.getValue()[0]);
+            m.put("bills", e.getValue()[1]);
+            riders.add(m);
+        }
+        riders.sort((a, b) -> Long.compare((long) b.get("amount"), (long) a.get("amount")));
+        Map<String, Object> toCodesOut = new LinkedHashMap<>();
+        toCodesOut.put("today", codes[0]);
+        toCodesOut.put("week", codes[1]);
+        toCodesOut.put("month", codes[2]);
+        toCodesOut.put("lastMonth", codes[3]);
+        toCodesOut.put("year", codes[4]);
+        toCodesOut.put("riders", riders);
+
         BarStaff s = staff.get();
         Map<String, Object> out = new LinkedHashMap<>();
+        out.put("toCodes", toCodesOut);
         out.put("name", (Objects.toString(s.getFirstName(), "") + " " + Objects.toString(s.getLastName(), "")).trim());
         out.put("today", sums(tday));
         out.put("week", sums(week));
