@@ -25,6 +25,18 @@ public class JwtTokenUtil {
     private final BranchAccess branchAccess;
     private final com.midland.bar.Uaa.Repository.PermissionRepository permissionRepository;
     private final com.midland.bar.Setting.Repository.RoleRepository roleRepository;
+    private final com.midland.bar.Setting.Repository.BranchRepository branchRepository;
+
+    /** The branch's name, shown at the top of the screens so a user knows where they are (owner, 2026-12-07). */
+    private String branchNameOf(String branchUID) {
+        if (branchUID == null)
+            return null;
+        try {
+            return branchRepository.findById(branchUID).map(com.midland.bar.Setting.Model.Branch::getBranchName).orElse(null);
+        } catch (Exception e) {
+            return null;
+        }
+    }
 
 
 
@@ -61,6 +73,7 @@ public class JwtTokenUtil {
                 .claim("isRoot", isRoot)
                 .claim("roles", roles)
                 .claim("branchUID", branchUID)
+                .claim("branchName", branchNameOf(branchUID))
                 .claim("permissions", permissions)
                 // STAFF in a customer's branch: the screens show "view only".
                 .claim("viewOnly", viewOnly)
@@ -191,6 +204,7 @@ public class JwtTokenUtil {
                 .claim("roles", List.of("STAFF_SELLER"))
                 .claim("permissions", STAFF_PERMISSIONS)
                 .claim("branchUID", branchUID)
+                .claim("branchName", branchNameOf(branchUID))
                 .claim("staffUid", staff.getUid())
                 .claim("staffCode", staff.getStaffCode())
                 .claim("fullName", fullName)

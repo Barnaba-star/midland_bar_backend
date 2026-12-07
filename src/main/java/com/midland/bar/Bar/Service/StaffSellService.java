@@ -70,7 +70,12 @@ public class StaffSellService {
         if (staff.isEmpty())
             return new Response<>("No staff member has that code");
         Map<String, Object> out = new LinkedHashMap<>();
-        List<SalesOpened> bills = salesOpenedRepository.findOpenBillsByStaff(staff.get().getUid(), LoggerUser.getBranchUIDOrMain());
+        // Off zamu: their bills stay out of sight until "Naanza zamu" (owner, 2026-12-07).
+        boolean onDuty = Boolean.TRUE.equals(staff.get().getOnDuty());
+        List<SalesOpened> bills = onDuty
+                ? salesOpenedRepository.findOpenBillsByStaff(staff.get().getUid(), LoggerUser.getBranchUIDOrMain())
+                : List.of();
+        out.put("offDuty", !onDuty);
         out.put("staff", summary(staff.get()));
         out.put("bills", bills);
         // Sent for handover and not yet received: the screens show the bills read-only.
@@ -97,6 +102,9 @@ public class StaffSellService {
         Optional<BarStaff> staff = byCode(dto.getStaffCode());
         if (staff.isEmpty())
             return new Response<>("No staff member has that code");
+        // A bill opens only on zamu (owner, 2026-12-07).
+        if (!Boolean.TRUE.equals(staff.get().getOnDuty()))
+            return new Response<>("Anza zamu kwanza - bonyeza Naanza zamu");
         staffOrderService.requireNoHandoverSent(staff.get().getUid());
         // A bodaboda brought the customer: his code must be right before the bill opens.
         String rider = dto.getReferrerCode() == null || dto.getReferrerCode().isBlank() ? null : dto.getReferrerCode().trim();

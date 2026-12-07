@@ -84,7 +84,7 @@ class BillTransferTest {
     private SalesOpened openBill(BarStaff s) {
         StaffBillDTO b = new StaffBillDTO();
         b.setStaffCode(s.getStaffCode());
-        return staffSellService.openBill(b).getData();
+        return openOnDuty(b).getData();
     }
 
     private int commissionOf(BarStaff s) {
@@ -206,5 +206,12 @@ class BillTransferTest {
         var lines = (List<java.util.Map<String, Object>>) given.get("lines");
         assertTrue(lines.stream().anyMatch(l -> ((Number) l.get("qty")).longValue() >= 2), "the POS sale is there");
         assertTrue(((Number) given.get("orders")).intValue() >= 1, "on at least one bill");
+    }
+
+    /** Bills open only on zamu (owner, 2026-12-07). */
+    private com.midland.bar.Utils.Responses.Response<com.midland.bar.Bar.Model.SalesOpened> openOnDuty(com.midland.bar.Bar.Dto.StaffBillDTO b) {
+        if (b != null && b.getStaffCode() != null)
+            staffSellService.setDuty(b.getStaffCode(), true);
+        return staffSellService.openBill(b);
     }
 }

@@ -69,7 +69,7 @@ class StaffOrderFlowTest {
 
         StaffBillDTO b = new StaffBillDTO();
         b.setStaffCode(staff.getStaffCode());
-        var opened = staffSellService.openBill(b);
+        var opened = openOnDuty(b);
         assertNotNull(opened.getData(), opened.getMessage());
         bill = opened.getData();
     }
@@ -315,7 +315,7 @@ class StaffOrderFlowTest {
         assertNull(staffSellService.findByCode(staff.getStaffCode()).getData(), "nor find this branch's staff by code");
         StaffBillDTO b = new StaffBillDTO();
         b.setStaffCode(staff.getStaffCode());
-        assertTrue(refused(() -> staffSellService.openBill(b).getData()), "nor open a bill for them");
+        assertTrue(refused(() -> openOnDuty(b).getData()), "nor open a bill for them");
         StaffOrderItemDTO item = new StaffOrderItemDTO();
         item.setSalesOpenedUID(bill.getUid());
         item.setBarServiceUID(MSHIKAKI);
@@ -332,5 +332,12 @@ class StaffOrderFlowTest {
         } catch (com.midland.bar.Utils.Exceptions.BusinessException e) {
             return true;
         }
+    }
+
+    /** Bills open only on zamu (owner, 2026-12-07). */
+    private com.midland.bar.Utils.Responses.Response<com.midland.bar.Bar.Model.SalesOpened> openOnDuty(com.midland.bar.Bar.Dto.StaffBillDTO b) {
+        if (b != null && b.getStaffCode() != null)
+            staffSellService.setDuty(b.getStaffCode(), true);
+        return staffSellService.openBill(b);
     }
 }

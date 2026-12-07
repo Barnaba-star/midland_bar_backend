@@ -94,7 +94,7 @@ class BodabodaTest {
         // Waiter with no rider: earns it all.
         StaffBillDTO plain = new StaffBillDTO();
         plain.setStaffCode(other.getStaffCode());
-        sell(staffSellService.openBill(plain).getData(), 2);
+        sell(openOnDuty(plain).getData(), 2);
         int whole = owed(other.getUid());
         assertTrue(whole > 0);
 
@@ -102,7 +102,7 @@ class BodabodaTest {
         StaffBillDTO b = new StaffBillDTO();
         b.setStaffCode(waiter.getStaffCode());
         b.setReferrerCode(code.substring(1)); // typed without the B
-        SalesOpened bill = staffSellService.openBill(b).getData();
+        SalesOpened bill = openOnDuty(b).getData();
         assertEquals(riderUid, bill.getReferrerUid());
         sell(bill, 2);
         assertEquals(whole / 2, owed(riderUid), "his half");
@@ -121,13 +121,24 @@ class BodabodaTest {
         // A code put on later: the lines already there are split too.
         StaffBillDTO late = new StaffBillDTO();
         late.setStaffCode(waiter.getStaffCode());
-        SalesOpened second = staffSellService.openBill(late).getData();
+        SalesOpened second = openOnDuty(late).getData();
         sell(second, 2);
         assertEquals(whole, owed(waiter.getUid()));
         assertNotNull(referrerService.attach(second.getUid(), code).getData());
         assertEquals(whole - whole / 2, owed(waiter.getUid()));
         assertEquals(2 * (whole / 2), owed(riderUid));
-        assertNull(staffSellService.openBill(withCode("B0000")).getData(), "a wrong code: no bill");
+        assertNull(openOnDuty(withCode("B0000")).getData(), "a wrong code: no bill");
+
+        // Namaliza zamu: no bills shown, none opened, until Naanza zamu (owner, 2026-12-07).
+        staffSellService.setDuty(waiter.getStaffCode(), false);
+        var off = staffSellService.findByCode(waiter.getStaffCode()).getData();
+        assertEquals(true, off.get("offDuty"));
+        assertTrue(((java.util.List<?>) off.get("bills")).isEmpty(), "bills hidden off zamu");
+        StaffBillDTO offBill = new StaffBillDTO();
+        offBill.setStaffCode(waiter.getStaffCode());
+        assertNull(staffSellService.openBill(offBill).getData(), "no bill off zamu");
+        staffSellService.setDuty(waiter.getStaffCode(), true);
+        assertFalse(((java.util.List<?>) staffSellService.findByCode(waiter.getStaffCode()).getData().get("bills")).isEmpty(), "back on zamu: there again");
     }
 
     private StaffBillDTO withCode(String c) {
@@ -135,5 +146,12 @@ class BodabodaTest {
         b.setStaffCode(waiter.getStaffCode());
         b.setReferrerCode(c);
         return b;
+    }
+
+    /** Bills open only on zamu (owner, 2026-12-07). */
+    private com.midland.bar.Utils.Responses.Response<com.midland.bar.Bar.Model.SalesOpened> openOnDuty(com.midland.bar.Bar.Dto.StaffBillDTO b) {
+        if (b != null && b.getStaffCode() != null)
+            staffSellService.setDuty(b.getStaffCode(), true);
+        return staffSellService.openBill(b);
     }
 }

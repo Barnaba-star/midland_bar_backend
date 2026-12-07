@@ -94,7 +94,7 @@ class StaffSellFlowTest {
     private SalesOpened open(String code) {
         StaffBillDTO dto = new StaffBillDTO();
         dto.setStaffCode(code);
-        var res = staffSellService.openBill(dto);
+        var res = openOnDuty(dto);
         assertNotNull(res.getData(), res.getMessage());
         return res.getData();
     }
@@ -476,5 +476,12 @@ class StaffSellFlowTest {
     private static Map<String, Object> k9(List<Map<String, Object>> rows) {
         return rows.stream().filter(r -> "Maiko Test".equals(r.get("staffName"))).findFirst()
                 .orElseThrow(() -> new AssertionError("no Maiko Test row in " + rows));
+    }
+
+    /** Bills open only on zamu (owner, 2026-12-07). */
+    private com.midland.bar.Utils.Responses.Response<com.midland.bar.Bar.Model.SalesOpened> openOnDuty(com.midland.bar.Bar.Dto.StaffBillDTO b) {
+        if (b != null && b.getStaffCode() != null)
+            staffSellService.setDuty(b.getStaffCode(), true);
+        return staffSellService.openBill(b);
     }
 }

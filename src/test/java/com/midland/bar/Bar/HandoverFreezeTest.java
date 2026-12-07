@@ -72,7 +72,7 @@ class HandoverFreezeTest {
     private SalesOpened openBill() {
         StaffBillDTO b = new StaffBillDTO();
         b.setStaffCode(staff.getStaffCode());
-        return staffSellService.openBill(b).getData();
+        return openOnDuty(b).getData();
     }
 
     private StaffOrderItemDTO oneMore() {
@@ -94,7 +94,7 @@ class HandoverFreezeTest {
         StaffBillDTO asked = new StaffBillDTO();
         asked.setStaffCode(staff.getStaffCode());
         asked.setAreaUid(vip);
-        assertEquals("VIP test", staffSellService.openBill(asked).getData().getAreaName(), "chosen on the screen wins");
+        assertEquals("VIP test", openOnDuty(asked).getData().getAreaName(), "chosen on the screen wins");
     }
 
     @Test
@@ -132,5 +132,12 @@ class HandoverFreezeTest {
         assertFalse((Boolean) staffSellService.findByCode(staff.getStaffCode()).getData().get("handoverSent"));
         assertNotNull(staffOrderService.addItem(oneMore()).getData(), "recalled: adding works again");
         assertNotNull(openBill());
+    }
+
+    /** Bills open only on zamu (owner, 2026-12-07). */
+    private com.midland.bar.Utils.Responses.Response<com.midland.bar.Bar.Model.SalesOpened> openOnDuty(com.midland.bar.Bar.Dto.StaffBillDTO b) {
+        if (b != null && b.getStaffCode() != null)
+            staffSellService.setDuty(b.getStaffCode(), true);
+        return staffSellService.openBill(b);
     }
 }

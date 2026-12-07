@@ -156,6 +156,11 @@ class BarTableTest {
         assertNotNull(branch);
     }
 
+    private com.midland.bar.Bar.Model.BarStaff onDuty(com.midland.bar.Bar.Model.BarStaff w) {
+        staffSellService.setDuty(w.getStaffCode(), true);
+        return w;
+    }
+
     private com.midland.bar.Bar.Model.BarStaff waiter() {
         var dto = new com.midland.bar.Bar.Dto.BarStaffDTO();
         dto.setFirstName("Juma");
@@ -185,6 +190,8 @@ class BarTableTest {
         String orderUid = (String) mine.get(0).get("uid");
 
         var w = waiter();
+
+        staffSellService.setDuty(w.getStaffCode(), true); // bills open only on zamu
         var accepted = actions.acceptOrder(orderUid, w.getUid());
         assertNotNull(accepted.getData(), accepted.getMessage());
         var bill = salesOpenedRepository.findById(accepted.getData().getBillUid()).orElseThrow();
@@ -222,7 +229,7 @@ class BarTableTest {
         assertEquals(java.util.List.of("COLD", "WARM"), ((java.util.List<?>) pending.get("lines")).stream()
                 .map(l -> ((java.util.Map<?, ?>) l).get("serving")).toList(), "the waiter sees baridi / moto");
 
-        var accepted = actions.acceptOrder((String) pending.get("uid"), waiter().getUid());
+        var accepted = actions.acceptOrder((String) pending.get("uid"), onDuty(waiter()).getUid());
         assertNotNull(accepted.getData(), accepted.getMessage());
         var lines = staffOrderRepository.findAll().stream().filter(o -> accepted.getData().getBillUid().equals(o.getSalesOpenedUid()))
                 .flatMap(o -> o.getLines().stream()).toList();
@@ -239,7 +246,7 @@ class BarTableTest {
         String uid = (String) ((java.util.Map<?, ?>) menu.get(0)).get("uid");
         actions.placeOrder(t.getToken(), java.util.Map.of("items", java.util.List.of(java.util.Map.of("uid", uid, "qty", 2))));
         String orderUid = (String) actions.pendingOrders().getData().stream().filter(o -> t.getName().equals(o.get("tableName"))).findFirst().orElseThrow().get("uid");
-        var accepted = actions.acceptOrder(orderUid, waiter().getUid()).getData();
+        var accepted = actions.acceptOrder(orderUid, onDuty(waiter()).getUid()).getData();
         var bill = salesOpenedRepository.findById(accepted.getBillUid()).orElseThrow();
 
         assertEquals("BILL_NOT_FOUND", actions.billCopy(t.getToken(), "ZZ-999").getMessage());
@@ -267,6 +274,7 @@ class BarTableTest {
         actions.placeOrder(t.getToken(), java.util.Map.of("items", java.util.List.of(java.util.Map.of("uid", uid, "qty", 1))));
         String first = (String) actions.pendingOrders().getData().stream().filter(o -> t.getName().equals(o.get("tableName"))).findFirst().orElseThrow().get("uid");
         var w = waiter();
+        staffSellService.setDuty(w.getStaffCode(), true); // bills open only on zamu
         var bill = salesOpenedRepository.findById(actions.acceptOrder(first, w.getUid()).getData().getBillUid()).orElseThrow();
 
         var qr = billQrController.qrFor(bill.getUid());
@@ -350,7 +358,9 @@ class BarTableTest {
         actions.placeOrder(t.getToken(), java.util.Map.of("items", java.util.List.of(java.util.Map.of("uid", uid, "qty", 1))));
         String o = (String) actions.pendingOrders().getData().stream().filter(x -> t.getName().equals(x.get("tableName"))).findFirst().orElseThrow().get("uid");
         var me = waiter();
+        staffSellService.setDuty(me.getStaffCode(), true); // bills open only on zamu
         var other = waiter();
+        staffSellService.setDuty(other.getStaffCode(), true); // bills open only on zamu
         // Signed in as "me" with code + PIN: asking for a colleague still lands on my bill.
         var user = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
         var auth = new UsernamePasswordAuthenticationToken(user, null, List.of());

@@ -59,7 +59,7 @@ class RecipeStockTest {
         BarStaff staff = barService.saveBarStaff(s).getData();
         StaffBillDTO b = new StaffBillDTO();
         b.setStaffCode(staff.getStaffCode());
-        bill = staffSellService.openBill(b).getData();
+        bill = openOnDuty(b).getData();
         assertNotNull(bill);
 
         BarServiceEntity mshikaki = barServiceRepository.findById(MSHIKAKI).orElseThrow();
@@ -182,5 +182,12 @@ class RecipeStockTest {
         var res = barService.deleteServiceBarByUID(rice.getUid());
         assertNull(res.getData());
         assertTrue(res.getMessage().contains("made from"), res.getMessage());
+    }
+
+    /** Bills open only on zamu (owner, 2026-12-07). */
+    private com.midland.bar.Utils.Responses.Response<com.midland.bar.Bar.Model.SalesOpened> openOnDuty(com.midland.bar.Bar.Dto.StaffBillDTO b) {
+        if (b != null && b.getStaffCode() != null)
+            staffSellService.setDuty(b.getStaffCode(), true);
+        return staffSellService.openBill(b);
     }
 }

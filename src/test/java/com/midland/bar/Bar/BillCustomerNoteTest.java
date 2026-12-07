@@ -64,7 +64,7 @@ class BillCustomerNoteTest {
         waiter = barService.saveBarStaff(s).getData();
         StaffBillDTO b = new StaffBillDTO();
         b.setStaffCode(waiter.getStaffCode());
-        bill = staffSellService.openBill(b).getData();
+        bill = openOnDuty(b).getData();
         SaleItemsDTO sale = new SaleItemsDTO();
         sale.setSalesOpenedUID(bill.getUid());
         SaleItemsDTO.Item item = new SaleItemsDTO.Item();
@@ -190,7 +190,7 @@ class BillCustomerNoteTest {
     private SalesOpened newBill() {
         StaffBillDTO b = new StaffBillDTO();
         b.setStaffCode(waiter.getStaffCode());
-        SalesOpened opened = staffSellService.openBill(b).getData();
+        SalesOpened opened = openOnDuty(b).getData();
         SaleItemsDTO sale = new SaleItemsDTO();
         sale.setSalesOpenedUID(opened.getUid());
         SaleItemsDTO.Item item = new SaleItemsDTO.Item();
@@ -282,5 +282,12 @@ class BillCustomerNoteTest {
         assertEquals(600L, ((Number) totals.get("earned")).longValue());
         assertEquals(600L, ((Number) totals.get("used")).longValue());
         assertEquals(0L, ((Number) totals.get("leftNow")).longValue());
+    }
+
+    /** Bills open only on zamu (owner, 2026-12-07). */
+    private com.midland.bar.Utils.Responses.Response<com.midland.bar.Bar.Model.SalesOpened> openOnDuty(com.midland.bar.Bar.Dto.StaffBillDTO b) {
+        if (b != null && b.getStaffCode() != null)
+            staffSellService.setDuty(b.getStaffCode(), true);
+        return staffSellService.openBill(b);
     }
 }
