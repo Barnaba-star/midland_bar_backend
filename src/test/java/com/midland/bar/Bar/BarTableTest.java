@@ -296,10 +296,11 @@ class BarTableTest {
         assertNotNull(set.getData(), set.getMessage());
         var again = tableService.customerView(token).getData();
         var me = ((java.util.List<java.util.Map<String, Object>>) again.get("waiters")).get(0);
-        assertEquals("Kibonge", me.get("name"), "the nickname, not the real name");
+        assertEquals("Kibonge", me.get("nickname"), "the nickname, for their profile");
+        assertEquals("Juma Meza", me.get("name"), "the real name everywhere else");
         assertEquals("https://www.instagram.com/kibonge.tz", me.get("instagram"));
         assertNull(me.get("tiktok"));
-        assertEquals("Kibonge", ((java.util.Map<?, ?>) again.get("bill")).get("staffName"));
+        assertNotEquals("Kibonge", ((java.util.Map<?, ?>) again.get("bill")).get("staffName"), "the bill keeps the real name");
         assertNull(staffSellService.setSocial(w.getStaffCode(), java.util.Map.of("facebook", "https://evil.com/x")).getData(), "only facebook's own links");
         assertEquals(bill.getSalesCode(), actions.myBill(token, false).getData().get("code"));
 

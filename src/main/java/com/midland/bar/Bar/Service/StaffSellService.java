@@ -561,12 +561,6 @@ public class StaffSellService {
         return base + prefix + handle;
     }
 
-    /** The name customers see: their nickname if they set one, else their real name (owner, 2026-12-07). */
-    public static String publicName(BarStaff staff) {
-        String nick = staff.getNickname() == null ? "" : staff.getNickname().trim();
-        return nick.isEmpty() ? fullName(staff) : nick;
-    }
-
     public static String fullName(BarStaff staff) {
         String first = staff.getFirstName() == null ? "" : staff.getFirstName().trim();
         String last = staff.getLastName() == null ? "" : staff.getLastName().trim();
