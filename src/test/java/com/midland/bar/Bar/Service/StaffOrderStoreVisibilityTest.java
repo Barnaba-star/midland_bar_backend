@@ -28,7 +28,8 @@ class StaffOrderStoreVisibilityTest {
 
     @Test
     void storeWithNoKeeperIsSeenByEveryStation() {
-        assertTrue(StaffOrderService.seesStore("vip", true, Set.of("main"), Set.of("main")));
+        assertFalse(StaffOrderService.seesStore("vip", true, Set.of("main"), Set.of("main"))); // a keeper sees their own stores only (owner, 2026-12-08)
+        assertTrue(StaffOrderService.seesStore("vip", true, Set.of(), Set.of("main")));
     }
 
     @Test

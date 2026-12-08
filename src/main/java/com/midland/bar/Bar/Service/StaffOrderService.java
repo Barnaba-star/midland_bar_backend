@@ -343,7 +343,11 @@ public class StaffOrderService {
     public Response<List<StaffOrder>> pending() {
         Set<String> mine = myStores();
         Set<String> kept = keptStores();
+        // A store keeper (not CEO / manager) sees the kundi of their stores and
+        // their station roles only - Counter 1 with a cashier role sees no kitchen.
+        Set<String> stations = mine.isEmpty() || overseer() ? null : keeperStations(mine);
         return new Response<>(forMyStation(staffOrderRepository.findPending(branch())).stream()
+                .filter(o -> stations == null || o.getStation() == null || stations.contains(o.getStation()))
                 .filter(o -> seesStore(o, mine, kept)).toList());
     }
 
@@ -359,6 +363,18 @@ public class StaffOrderService {
         }
     }
 
+    /** The stations a keeper receives for: their stores' kundi and any station role they hold. */
+    private Set<String> keeperStations(Set<String> mine) {
+        Set<String> out = new java.util.HashSet<>();
+        for (String uid : mine)
+            storeLocationRepository.findInBranch(uid, branch())
+                    .ifPresent(st -> out.add(com.midland.bar.Bar.StoreLocation.StoreLocationService.kundi(st)));
+        String roles = OrderStation.mine();
+        if (roles != null)
+            out.addAll(java.util.List.of(roles.split(",")));
+        return out;
+    }
+
     /** Stores in the branch that have at least one keeper. */
     private Set<String> keptStores() {
         Set<String> out = new java.util.HashSet<>();
@@ -372,15 +388,41 @@ public class StaffOrderService {
      * a store nobody keeps is seen by every station, so nothing waits for ever.
      */
     private static boolean seesStore(StaffOrder o, Set<String> mine, Set<String> kept) {
-        return seesStore(o.getStoreLocationUid(), OrderStation.mine() != null, mine, kept);
+        return seesStore(o.getStoreLocationUid(), !overseer(), mine, kept);
     }
 
-    /** @param stationLogin a COUNTER / CHEF / ... login (not a manager's) */
-    static boolean seesStore(String st, boolean stationLogin, Set<String> mine, Set<String> kept) {
-        if (st == null || !stationLogin)
+    /** Wide roles that oversee every place's orders: ROOT, CEO, manager, supervisor, main office. */
+    private static final Set<String> OVERSEERS = Set.of("ROOT", "CEO", "MANAGER", "SUPERVISOR", "DIRECTOR", "ADMIN", "OWNER");
+
+    private static boolean overseer() {
+        try {
+            com.midland.bar.Uaa.Model.User u = LoggerUser.getUser();
+            if (Boolean.TRUE.equals(u.getIsRoot()))
+                return true;
+            if (u.getRoles() == null)
+                return false;
+            for (var r : u.getRoles()) {
+                if ((r.getCode() != null && OVERSEERS.contains(r.getCode().toUpperCase()))
+                        || (r.getName() != null && OVERSEERS.contains(r.getName().toUpperCase())))
+                    return true;
+            }
+            return false;
+        } catch (RuntimeException notAUser) {
             return true;
-        if (mine.contains(st))
+        }
+    }
+
+    /**
+     * Counter 1's keeper sees Counter 1's orders only (owner, 2026-12-08) -
+     * whatever other role they hold (cashier...). Someone keeping no store
+     * sees orders without a store and those of stores nobody keeps.
+     * @param restricted not an overseer (CEO, manager, root see every one)
+     */
+    static boolean seesStore(String st, boolean restricted, Set<String> mine, Set<String> kept) {
+        if (st == null || !restricted)
             return true;
+        if (!mine.isEmpty())
+            return mine.contains(st);
         return !kept.contains(st);
     }
 
