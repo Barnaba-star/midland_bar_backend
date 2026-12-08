@@ -34,6 +34,14 @@ public class StoreLocation extends TenantEntity {
     @Column(name = "main_store")
     private Boolean mainStore = false;
 
+    /**
+     * Its kundi (owner, 2026-12-08): COUNTER, SHISHER, POOL, CHEF, JUICE, BISS -
+     * the station whose orders it takes. Two of one kundi (Counter 1, Counter 2)
+     * and the waiter is asked which one an item goes to. Null = COUNTER.
+     */
+    @Column(name = "station", length = 20)
+    private String station;
+
     @Column(name = "sort_order")
     private Integer sortOrder;
 }

@@ -75,6 +75,15 @@ public class StoreLocationService {
                 return new Response<>("Store haipo");
         }
         store.setName(name);
+        String kundi = clean(body.get("station"));
+        if (kundi != null) {
+            kundi = kundi.toUpperCase();
+            if (!com.midland.bar.Bar.Service.OrderStation.STATIONS.contains(kundi))
+                return new Response<>("Chagua kundi la store (Counter, Shisha, Pool, Jikoni, Juisi, Biss)");
+            store.setStation(kundi);
+        } else if (store.getStation() == null) {
+            store.setStation(com.midland.bar.Bar.Service.OrderStation.COUNTER);
+        }
         store.setPlace(cut(clean(body.get("place")), 120));
         store.setDescription(cut(clean(body.get("description")), 255));
         StoreLocation saved = repository.save(store);
@@ -332,18 +341,24 @@ public class StoreLocationService {
 
     // ---- Gawa mzigo: an item's stock split over the stores --------------------
 
-    /** For a waiter choosing where an order is taken from: each store, its keepers, and (with an item) what it holds. */
+    /** A store's kundi: its station, COUNTER when not set. */
+    public static String kundi(StoreLocation s) {
+        return s.getStation() == null || s.getStation().isBlank() ? com.midland.bar.Bar.Service.OrderStation.COUNTER : s.getStation();
+    }
+
+    /**
+     * For a waiter choosing where an order goes: the stores of the item's kundi
+     * (station) only - two counters, two shisha, two pool tables (owner,
+     * 2026-12-08) - each with its keepers and, for the counter, what it holds.
+     * Fewer than two and the waiter is not asked.
+     */
     @Transactional
-    public Response<List<Map<String, Object>>> storesForOrder(String serviceUid) {
-        // Drinks only - what the counter hands out (owner, 2026-12-07): food,
-        // shisha, pool, juice go their usual way, so no question is asked.
+    public Response<List<Map<String, Object>>> storesForOrder(String serviceUid, String station) {
         BarServiceEntity asked = serviceUid == null || serviceUid.isBlank() ? null : item(serviceUid);
-        if (asked != null && !com.midland.bar.Bar.Service.OrderStation.COUNTER.equals(
-                com.midland.bar.Bar.Service.OrderStation.forItem(asked.getServiceName(), asked.getCategory())))
-            return new Response<>(new ArrayList<>());
-        List<StoreLocation> stores = list().getData();
+        String kundi = station == null ? com.midland.bar.Bar.Service.OrderStation.COUNTER : station;
+        List<StoreLocation> stores = list().getData().stream().filter(s -> kundi.equals(kundi(s))).toList();
         Map<String, Integer> qty = new HashMap<>();
-        if (asked != null) {
+        if (asked != null && com.midland.bar.Bar.Service.OrderStation.COUNTER.equals(kundi)) {
             Object rows = split(serviceUid).getData().get("stores");
             if (rows instanceof List<?> l)
                 for (Object o : l)
@@ -358,6 +373,7 @@ public class StoreLocationService {
             row.put("uid", st.getUid());
             row.put("name", st.getName());
             row.put("mainStore", Boolean.TRUE.equals(st.getMainStore()));
+            row.put("station", kundi);
             row.put("keepers", keepers.getOrDefault(st.getUid(), 0));
             if (qty.containsKey(st.getUid()))
                 row.put("quantity", qty.get(st.getUid()));

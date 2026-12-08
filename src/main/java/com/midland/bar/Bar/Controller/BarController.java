@@ -264,7 +264,7 @@ public class BarController {
     @PreAuthorize("@authChecker.hasPermissionOrRoot('VIEW_SALES')")
     @GetMapping("/staffSell/stores")
     public Response<java.util.List<java.util.Map<String, Object>>> staffSellStores(@RequestParam(value = "service", required = false) String service) {
-        return storeLocationService.storesForOrder(service);
+        return storeLocationService.storesForOrder(service, service == null ? null : staffOrderService.stationOfItem(service));
     }
 
     /** Staff Sell: who a bill can be handed to - the branch's other staff, by name. */

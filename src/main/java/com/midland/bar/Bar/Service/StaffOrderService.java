@@ -89,11 +89,14 @@ public class StaffOrderService {
         String station = stationFor(service, branchUID);
         // The counter / store the waiter chose (owner, 2026-12-07): one draft per station and store.
         com.midland.bar.Bar.StoreLocation.StoreLocation store = null;
-        // Only drinks (the counter's) are taken from a chosen store (owner, 2026-12-07).
-        if (OrderStation.COUNTER.equals(station) && dto.getStoreUid() != null && !dto.getStoreUid().isBlank()) {
+        // Only a store of the item's own kundi takes it (owner, 2026-12-08): a
+        // shisha to a shisha place, a drink to a counter; any other is ignored.
+        if (dto.getStoreUid() != null && !dto.getStoreUid().isBlank()) {
             store = storeLocationRepository.findInBranch(dto.getStoreUid().trim(), branchUID).orElse(null);
             if (store == null)
                 return new Response<>("Store hiyo haipo tena - chagua nyingine");
+            if (!station.equals(com.midland.bar.Bar.StoreLocation.StoreLocationService.kundi(store)))
+                store = null;
         }
         final com.midland.bar.Bar.StoreLocation.StoreLocation chosen = store;
         StaffOrder order = staffOrderRepository.findDraftAt(bill.getUid(), branchUID, station, chosen == null ? "" : chosen.getUid()).orElseGet(() -> {
@@ -398,6 +401,13 @@ public class StaffOrderService {
      * the branch holds would leave the order waiting for ever, so it goes to
      * the counter instead.
      */
+    /** The station an item would go to in the signed-in branch, or null when it is not found. */
+    public String stationOfItem(String serviceUid) {
+        String branchUID = LoggerUser.getBranchUIDOrMain();
+        BarServiceEntity service = serviceUid == null ? null : barServiceRepository.findBarServiceByUID(serviceUid, branchUID).orElse(null);
+        return service == null ? null : stationFor(service, branchUID);
+    }
+
     private String stationFor(BarServiceEntity service, String branchUID) {
         String station = OrderStation.forItem(service.getServiceName(), service.getCategory());
         if (OrderStation.COUNTER.equals(station) || OrderStation.CHEF.equals(station))
