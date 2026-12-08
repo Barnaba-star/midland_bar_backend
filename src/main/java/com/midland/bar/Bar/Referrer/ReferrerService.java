@@ -71,7 +71,7 @@ public class ReferrerService {
     }
 
     public Response<Map<String, Object>> find(String code) {
-        return byCode(code).map(s -> new Response<>(view(s))).orElseGet(() -> new Response<>("Hakuna bodaboda mwenye code hiyo"));
+        return byCode(code).map(s -> new Response<>(view(s))).orElseGet(() -> new Response<>("Hakuna agent mwenye code hiyo"));
     }
 
     /** {name, phone, idNumber?}: registered once; the same phone gets his code back. */
@@ -98,7 +98,7 @@ public class ReferrerService {
         s.setIdNumber(id == null || id.isEmpty() ? null : (id.length() > 40 ? id.substring(0, 40) : id));
         s.setReferrer(true);
         s.setBarCategory(CATEGORY);
-        s.setDescription("Bodaboda - huleta wateja");
+        s.setDescription("Agent - huleta wateja");
         s.setStaffCode(staffCodeService.nextReferrerCode());
         BarStaff saved = barStaffRepository.save(s);
         log.info("{} registered bodaboda {} ({})", LoggerUser.getEmail(), saved.getStaffCode(), name);
@@ -124,7 +124,7 @@ public class ReferrerService {
             return new Response<>("Bill hii tayari ina code ya " + bill.getReferrerName() + " (" + bill.getReferrerCode() + ")");
         BarStaff rider = byCode(code).orElse(null);
         if (rider == null)
-            return new Response<>("Hakuna bodaboda mwenye code hiyo");
+            return new Response<>("Hakuna agent mwenye code hiyo");
         bill.setReferrerUid(rider.getUid());
         bill.setReferrerCode(rider.getStaffCode());
         bill.setReferrerName(view(rider).get("name").toString());
