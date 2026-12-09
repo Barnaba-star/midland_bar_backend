@@ -7,6 +7,10 @@ public interface StaffCommissionTotalProjection {
     String getMiddleName();
     String getLastName();
     String getBarCategory();
+    String getStaffCode();
+    String getPhoneNumber();
+    /** An agent (bodaboda, dalali) who brings customers, not a waiter. */
+    Boolean getReferrer();
     /** Days in the range with a commission row. */
     Long getDays();
     Long getTotalAmount();

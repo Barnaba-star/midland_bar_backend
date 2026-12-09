@@ -345,4 +345,19 @@ public interface BarReportsRepository extends JpaRepository<BarReports, String> 
            "FROM BarReports r WHERE r.isActive = true AND r.branchUid = :branchUID AND r.createdAt = :day")
     java.util.List<Object[]> splitOfDay(@org.springframework.data.repository.query.Param("branchUID") String branchUID,
                                         @org.springframework.data.repository.query.Param("day") java.time.LocalDate day);
+
+    /** An agent's bills over a range: [billUid, billCode, waiter, first day, his share]. */
+    @Query("""
+    SELECT so.uid, so.salesCode, so.staffName, MIN(s.createdAt), SUM(COALESCE(r.referrerAmount, 0))
+    FROM BarReports r JOIN r.barSales s JOIN s.salesOpened so
+    WHERE r.referrerUid = :uid AND so.branchUid = :branchUid
+      AND s.createdAt >= :startDate AND s.createdAt <= :endDate
+      AND (s.isActive IS NULL OR s.isActive = true)
+    GROUP BY so.uid, so.salesCode, so.staffName
+    ORDER BY MIN(s.createdAt) DESC, so.salesCode
+""")
+    List<Object[]> referrerBills(@org.springframework.data.repository.query.Param("uid") String uid,
+                                 @org.springframework.data.repository.query.Param("branchUid") String branchUid,
+                                 @org.springframework.data.repository.query.Param("startDate") java.time.LocalDate startDate,
+                                 @org.springframework.data.repository.query.Param("endDate") java.time.LocalDate endDate);
 }

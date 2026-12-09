@@ -16,6 +16,7 @@ import java.util.Map;
 public class ReferrerController {
 
     private final ReferrerService service;
+    private final com.midland.bar.Bar.Service.BarService barService;
 
     @PreAuthorize("@authChecker.hasPermissionOrRoot('SAVE_SALES')")
     @GetMapping("/code/{code}")
@@ -41,5 +42,12 @@ public class ReferrerController {
     @GetMapping
     public Response<List<Map<String, Object>>> list() {
         return service.list();
+    }
+
+    /** ?filter=THIS_WEEK|...: the bills his code was on and his share of each. */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('PAY_STAFF') or @authChecker.hasPermissionOrRoot('VIEW_REPORT')")
+    @GetMapping("/{uid}/bills")
+    public Response<List<Map<String, Object>>> bills(@PathVariable String uid, @RequestParam(required = false) String filter) {
+        return barService.referrerBills(uid, filter);
     }
 }

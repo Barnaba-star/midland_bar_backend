@@ -3638,6 +3638,22 @@ public class BarService {
     }
 
     /** The days a Staff report filter covers: a date (d-M-yyyy) or TODAY, THIS_WEEK, LAST_MONTH... */
+    /** Owner 2026-12-09: an agent's bills over the report's range, for the accountant paying him. */
+    public Response<List<Map<String, Object>>> referrerBills(String referrerUid, String range) {
+        LocalDate[] days = staffCommissionRange(range == null || range.isBlank() ? "THIS_WEEK" : range);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Object[] r : barReportsRepository.referrerBills(referrerUid, LoggerUser.getBranchUIDOrMain(), days[0], days[1])) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("billUid", r[0]);
+            m.put("billCode", r[1]);
+            m.put("waiter", r[2]);
+            m.put("day", r[3] == null ? null : r[3].toString());
+            m.put("amount", r[4] == null ? 0 : ((Number) r[4]).longValue());
+            out.add(m);
+        }
+        return new Response<>(out);
+    }
+
     private LocalDate[] staffCommissionRange(String range) {
         LocalDate today = LocalDate.now();
         LocalDate startDate;
