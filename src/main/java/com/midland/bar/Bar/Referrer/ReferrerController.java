@@ -44,6 +44,13 @@ public class ReferrerController {
         return service.list();
     }
 
+    /** His own page's link (/agent/{token}) and phone, to send him by WhatsApp. */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('PAY_STAFF') or @authChecker.hasPermissionOrRoot('VIEW_REPORT')")
+    @GetMapping("/{uid}/link")
+    public Response<Map<String, Object>> link(@PathVariable String uid) {
+        return service.link(uid);
+    }
+
     /** ?filter=THIS_WEEK|...: the bills his code was on and his share of each. */
     @PreAuthorize("@authChecker.hasPermissionOrRoot('PAY_STAFF') or @authChecker.hasPermissionOrRoot('VIEW_REPORT')")
     @GetMapping("/{uid}/bills")

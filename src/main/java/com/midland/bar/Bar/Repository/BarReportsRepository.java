@@ -360,4 +360,23 @@ public interface BarReportsRepository extends JpaRepository<BarReports, String> 
                                  @org.springframework.data.repository.query.Param("branchUid") String branchUid,
                                  @org.springframework.data.repository.query.Param("startDate") java.time.LocalDate startDate,
                                  @org.springframework.data.repository.query.Param("endDate") java.time.LocalDate endDate);
+
+    /** An agent's share per bill since a day: [billUid, share]. */
+    @Query("""
+    SELECT so.uid, SUM(COALESCE(r.referrerAmount, 0))
+    FROM BarReports r JOIN r.barSales s JOIN s.salesOpened so
+    WHERE r.referrerUid = :uid AND s.createdAt >= :from AND (s.isActive IS NULL OR s.isActive = true)
+    GROUP BY so.uid
+""")
+    List<Object[]> referrerShares(@org.springframework.data.repository.query.Param("uid") String uid,
+                                  @org.springframework.data.repository.query.Param("from") java.time.LocalDate from);
+
+    /** An agent's share of one bill. */
+    @Query("""
+    SELECT COALESCE(SUM(COALESCE(r.referrerAmount, 0)), 0)
+    FROM BarReports r JOIN r.barSales s
+    WHERE r.referrerUid = :uid AND s.salesOpened.uid = :billUid AND (s.isActive IS NULL OR s.isActive = true)
+""")
+    long referrerShareOfBill(@org.springframework.data.repository.query.Param("uid") String uid,
+                             @org.springframework.data.repository.query.Param("billUid") String billUid);
 }

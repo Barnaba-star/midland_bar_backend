@@ -105,6 +105,10 @@ public class BarStaff extends TenantEntity {
     @Column(name = "referrer")
     private Boolean referrer;
 
+    /** An agent's own page, /agent/{token} - no password (owner, 2026-12-09). */
+    @Column(name = "agent_token", length = 40)
+    private String agentToken;
+
     /** His ID number, when he has one (the name is written as on the ID). */
     @Column(name = "id_number", length = 40)
     private String idNumber;

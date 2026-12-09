@@ -33,6 +33,7 @@ public class ReferrerService {
     private final SalesOpenedRepository salesOpenedRepository;
     private final StaffCodeService staffCodeService;
     private final BarService barService;
+    private final AgentNoticeService agentNotice;
 
     private static String branch() {
         return LoggerUser.getBranchUIDOrMain();
@@ -102,8 +103,12 @@ public class ReferrerService {
         s.setStaffCode(staffCodeService.nextReferrerCode());
         BarStaff saved = barStaffRepository.save(s);
         log.info("{} registered bodaboda {} ({})", LoggerUser.getEmail(), saved.getStaffCode(), name);
+        agentNotice.welcome(saved);
         Map<String, Object> v = view(saved);
         v.put("existing", false);
+        // So the waiter can WhatsApp him his page straight away (owner, 2026-12-09).
+        v.put("link", agentNotice.linkOf(saved));
+        v.put("fullPhone", saved.getPhoneNumber());
         return new Response<>(v);
     }
 
@@ -131,8 +136,22 @@ public class ReferrerService {
         bill.update();
         SalesOpened saved = salesOpenedRepository.save(bill);
         barService.applyReferrer(saved);
+        agentNotice.onBill(saved, rider);
         log.info("{} put bodaboda {} on bill {}", LoggerUser.getEmail(), rider.getStaffCode(), bill.getSalesCode());
         return new Response<>(saved);
+    }
+
+    /** His page's link and full phone, for the accountant to send by WhatsApp (owner, 2026-12-09). */
+    public Response<Map<String, Object>> link(String uid) {
+        return barStaffRepository.findById(uid)
+                .filter(s -> Boolean.TRUE.equals(s.getReferrer()) && branch().equals(s.getBranchUid()))
+                .map(s -> {
+                    Map<String, Object> v = view(s);
+                    v.put("link", agentNotice.linkOf(s));
+                    v.put("fullPhone", s.getPhoneNumber());
+                    return new Response<>(v);
+                })
+                .orElseGet(() -> new Response<>("Agent huyu hayupo"));
     }
 
     /** Manager's list of every bodaboda of the branch, codes and phones in full. */

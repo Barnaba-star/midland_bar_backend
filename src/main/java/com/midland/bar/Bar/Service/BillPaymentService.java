@@ -46,6 +46,7 @@ public class BillPaymentService {
     private final com.midland.bar.Uaa.Repository.UserRepository userRepository;
     private final DebtService debtService;
     private final LoyaltyService loyaltyService;
+    private final com.midland.bar.Bar.Referrer.AgentNoticeService agentNotice;
     private final BarService barService;
     private final com.midland.bar.Bar.Repository.OfferUseRepository offerUseRepository;
     private final com.midland.bar.Setting.Repository.SystemSettingRepository systemSettingRepository;
@@ -165,6 +166,8 @@ public class BillPaymentService {
         // A big enough bill of a known customer counts towards their reward -
         // by what they paid, not the part the offer covered.
         loyaltyService.recordVisit(saved, due - offered, now);
+        // The agent on it hears his share and what he is owed (owner, 2026-12-09).
+        agentNotice.billPaid(saved);
 
         try {
             notificationService.notifySaleCompleted(saved);

@@ -102,4 +102,7 @@ public interface BarStaffRepository extends JpaRepository<BarStaff, String> {
     /** The staff member whose own-app QR this is (owner, 2026-11-14). */
     @Query("SELECT s FROM BarStaff s WHERE s.appToken = :token AND s.isActive = true")
     java.util.Optional<BarStaff> findByAppToken(@Param("token") String token);
+
+    @Query("SELECT s FROM BarStaff s WHERE s.agentToken = :token AND s.referrer = true AND s.isActive = true")
+    Optional<BarStaff> findByAgentToken(@Param("token") String token);
 }

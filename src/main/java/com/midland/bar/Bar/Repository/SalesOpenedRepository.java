@@ -92,4 +92,8 @@ public interface SalesOpenedRepository extends JpaRepository<SalesOpened, String
     @Query("SELECT s FROM SalesOpened s WHERE s.tableUid = :tableUid AND s.staffUid = :staffUid AND s.branchUid = :branchUID " +
            "AND s.isActive = true AND s.paymentStatus = 'PENDING' ORDER BY s.createdAt DESC")
     List<SalesOpened> findOpenForTable(@Param("tableUid") String tableUid, @Param("staffUid") String staffUid, @Param("branchUID") String branchUID);
+
+    /** The bills an agent's code is on since a day, newest first (owner, 2026-12-09). */
+    @Query("SELECT so FROM SalesOpened so WHERE so.referrerUid = :uid AND so.createdAt >= :from AND (so.status IS NULL OR so.status <> 'CANCELLED') ORDER BY so.createdAt DESC, so.salesCode DESC")
+    java.util.List<SalesOpened> findByReferrerSince(@Param("uid") String uid, @Param("from") java.time.LocalDate from);
 }
