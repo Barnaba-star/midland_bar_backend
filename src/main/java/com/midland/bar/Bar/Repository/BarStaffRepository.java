@@ -103,6 +103,15 @@ public interface BarStaffRepository extends JpaRepository<BarStaff, String> {
     @Query("SELECT s FROM BarStaff s WHERE s.appToken = :token AND s.isActive = true")
     java.util.Optional<BarStaff> findByAppToken(@Param("token") String token);
 
-    @Query("SELECT s FROM BarStaff s WHERE s.agentToken = :token AND s.referrer = true AND s.isActive = true")
-    Optional<BarStaff> findByAgentToken(@Param("token") String token);
+    /** One agent across his owner's branches shares the token: a row per branch (owner, 2026-12-10). */
+    @Query("SELECT s FROM BarStaff s WHERE s.agentToken = :token AND s.referrer = true AND s.isActive = true ORDER BY s.createdAt")
+    List<BarStaff> findByAgentToken(@Param("token") String token);
+
+    /** The same agent (by phone) in other branches of the same owner. */
+    @Query("SELECT s FROM BarStaff s WHERE s.referrer = true AND s.isActive = true AND s.phoneNumber = :phone AND s.branchUid IN :branches ORDER BY s.createdAt")
+    List<BarStaff> findReferrersByPhoneIn(@Param("phone") String phone, @Param("branches") java.util.Collection<String> branches);
+
+    /** The same agent (by code) in other branches of the same owner. */
+    @Query("SELECT s FROM BarStaff s WHERE s.referrer = true AND s.isActive = true AND UPPER(s.staffCode) = :code AND s.branchUid IN :branches ORDER BY s.createdAt")
+    List<BarStaff> findReferrersByCodeIn(@Param("code") String code, @Param("branches") java.util.Collection<String> branches);
 }

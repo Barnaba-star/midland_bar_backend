@@ -34,6 +34,7 @@ public class ReferrerService {
     private final StaffCodeService staffCodeService;
     private final BarService barService;
     private final AgentNoticeService agentNotice;
+    private final com.midland.bar.Setting.Repository.BranchRepository branchRepository;
 
     private static String branch() {
         return LoggerUser.getBranchUIDOrMain();
@@ -68,7 +69,43 @@ public class ReferrerService {
             return Optional.empty();
         if (c.matches("\\d{4}"))
             c = "B" + c; // typed without the B
-        return barStaffRepository.findByStaffCode(c, branch()).filter(s -> Boolean.TRUE.equals(s.getReferrer()));
+        Optional<BarStaff> here = barStaffRepository.findByStaffCode(c, branch()).filter(s -> Boolean.TRUE.equals(s.getReferrer()));
+        if (here.isPresent())
+            return here;
+        // Registered in another branch of the same owner: same code here too (owner, 2026-12-10).
+        List<BarStaff> there = barStaffRepository.findReferrersByCodeIn(c, otherBranches());
+        return there.isEmpty() ? Optional.empty() : Optional.of(copyHere(there.get(0)));
+    }
+
+    /** The owner's other branches (by the CEO who works in them), this one left out. */
+    private List<String> otherBranches() {
+        String b = branch();
+        List<String> out = new ArrayList<>();
+        try {
+            for (String u : branchRepository.sameOwnerBranches(b))
+                if (u != null && !u.equals(b))
+                    out.add(u);
+        } catch (Exception e) {
+            log.warn("Owner's branches not found: {}", e.getMessage());
+        }
+        return out.isEmpty() ? List.of("-") : out;
+    }
+
+    /** The agent of a sibling branch, now also in this one: same name, phone, code and page. */
+    private BarStaff copyHere(BarStaff o) {
+        BarStaff s = new BarStaff();
+        s.setFirstName(o.getFirstName());
+        s.setLastName(o.getLastName());
+        s.setPhoneNumber(o.getPhoneNumber());
+        s.setIdNumber(o.getIdNumber());
+        s.setReferrer(true);
+        s.setBarCategory(CATEGORY);
+        s.setDescription("Agent - huleta wateja");
+        s.setStaffCode(o.getStaffCode());
+        s.setAgentToken(agentNotice.tokenOf(o));
+        BarStaff saved = barStaffRepository.save(s);
+        log.info("{} added agent {} to this branch from another of the owner's", LoggerUser.getEmail(), saved.getStaffCode());
+        return saved;
     }
 
     public Response<Map<String, Object>> find(String code) {
@@ -91,6 +128,12 @@ public class ReferrerService {
         if (phone == null)
             return new Response<>("Namba ya simu si sahihi (mfano 0712345678)");
         List<BarStaff> same = barStaffRepository.findReferrersByPhone(phone, branch());
+        if (same.isEmpty()) {
+            // Already an agent in another branch of the same owner: one code everywhere (owner, 2026-12-10).
+            List<BarStaff> there = barStaffRepository.findReferrersByPhoneIn(phone, otherBranches());
+            if (!there.isEmpty())
+                same = List.of(copyHere(there.get(0)));
+        }
         if (!same.isEmpty()) {
             Map<String, Object> v = view(same.get(0));
             v.put("existing", true);

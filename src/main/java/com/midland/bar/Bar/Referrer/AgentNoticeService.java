@@ -31,6 +31,7 @@ import java.util.*;
 @Service
 @Slf4j
 @RequiredArgsConstructor
+@SuppressWarnings("unchecked")
 public class AgentNoticeService {
 
     static final String SMS_WELCOME = "AGENT_WELCOME";
@@ -149,39 +150,64 @@ public class AgentNoticeService {
         return v == null ? 0 : v;
     }
 
-    /** His page: who he is, what he earned, what is paid and owed, and his bills of the last 30 days. */
+    /** One branch's part of his page: totals and bills of the last 30 days there. */
+    private Map<String, Object> branchPart(BarStaff agent) {
+        LocalDate today = LocalDate.now();
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("branchName", branchName(agent.getBranchUid()));
+        v.put("today", totals(agent, today, today).map(t -> n(t.getTotalAmount())).orElse(0L));
+        v.put("week", totals(agent, today.with(DayOfWeek.MONDAY), today).map(t -> n(t.getTotalAmount())).orElse(0L));
+        v.put("month", totals(agent, today.withDayOfMonth(1), today).map(t -> n(t.getTotalAmount())).orElse(0L));
+        var all = totals(agent, LocalDate.of(2000, 1, 1), today);
+        v.put("earned", all.map(t -> n(t.getTotalAmount())).orElse(0L));
+        v.put("paid", all.map(t -> n(t.getPaidAmount())).orElse(0L));
+        v.put("owed", Math.max(0, all.map(t -> n(t.getRemainingAmount())).orElse(0L)));
+        LocalDate from = today.minusDays(30);
+        Map<String, Long> shares = new HashMap<>();
+        for (Object[] r : barReportsRepository.referrerShares(agent.getUid(), from))
+            shares.put((String) r[0], r[1] == null ? 0 : ((Number) r[1]).longValue());
+        List<Map<String, Object>> bills = new ArrayList<>();
+        for (SalesOpened b : salesOpenedRepository.findByReferrerSince(agent.getUid(), from)) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("code", b.getSalesCode());
+            m.put("waiter", b.getStaffName());
+            m.put("day", b.getCreatedAt() == null ? null : b.getCreatedAt().toString());
+            m.put("paid", "PAID".equals(b.getPaymentStatus()));
+            m.put("share", shares.getOrDefault(b.getUid(), 0L));
+            m.put("branchName", v.get("branchName"));
+            bills.add(m);
+        }
+        v.put("bills", bills);
+        return v;
+    }
+
+    /**
+     * His page: who he is and, for every branch of the owner where he is an
+     * agent (one token, one code), what he earned, was paid and is owed there -
+     * plus the sums (owner, 2026-12-10).
+     */
     public Optional<Map<String, Object>> page(String token) {
         if (token == null || token.length() < 10)
             return Optional.empty();
-        return barStaffRepository.findByAgentToken(token).map(agent -> {
-            LocalDate today = LocalDate.now();
-            Map<String, Object> v = new LinkedHashMap<>();
-            v.put("name", ReferrerService.view(agent).get("name"));
-            v.put("code", agent.getStaffCode());
-            v.put("branchName", branchName(agent.getBranchUid()));
-            v.put("today", totals(agent, today, today).map(t -> n(t.getTotalAmount())).orElse(0L));
-            v.put("week", totals(agent, today.with(DayOfWeek.MONDAY), today).map(t -> n(t.getTotalAmount())).orElse(0L));
-            v.put("month", totals(agent, today.withDayOfMonth(1), today).map(t -> n(t.getTotalAmount())).orElse(0L));
-            var all = totals(agent, LocalDate.of(2000, 1, 1), today);
-            v.put("earned", all.map(t -> n(t.getTotalAmount())).orElse(0L));
-            v.put("paid", all.map(t -> n(t.getPaidAmount())).orElse(0L));
-            v.put("owed", Math.max(0, all.map(t -> n(t.getRemainingAmount())).orElse(0L)));
-            LocalDate from = today.minusDays(30);
-            Map<String, Long> shares = new HashMap<>();
-            for (Object[] r : barReportsRepository.referrerShares(agent.getUid(), from))
-                shares.put((String) r[0], r[1] == null ? 0 : ((Number) r[1]).longValue());
-            List<Map<String, Object>> bills = new ArrayList<>();
-            for (SalesOpened b : salesOpenedRepository.findByReferrerSince(agent.getUid(), from)) {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("code", b.getSalesCode());
-                m.put("waiter", b.getStaffName());
-                m.put("day", b.getCreatedAt() == null ? null : b.getCreatedAt().toString());
-                m.put("paid", "PAID".equals(b.getPaymentStatus()));
-                m.put("share", shares.getOrDefault(b.getUid(), 0L));
-                bills.add(m);
-            }
-            v.put("bills", bills);
-            return v;
-        });
+        List<BarStaff> rows = barStaffRepository.findByAgentToken(token);
+        if (rows.isEmpty())
+            return Optional.empty();
+        BarStaff first = rows.get(0);
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("name", ReferrerService.view(first).get("name"));
+        v.put("code", first.getStaffCode());
+        List<Map<String, Object>> parts = new ArrayList<>();
+        for (BarStaff r : rows)
+            parts.add(branchPart(r));
+        v.put("branchName", parts.size() == 1 ? parts.get(0).get("branchName") : parts.size() + " branch");
+        for (String k : List.of("today", "week", "month", "earned", "paid", "owed"))
+            v.put(k, parts.stream().mapToLong(p -> ((Number) p.get(k)).longValue()).sum());
+        List<Map<String, Object>> bills = new ArrayList<>();
+        parts.forEach(p -> bills.addAll((List<Map<String, Object>>) p.get("bills")));
+        bills.sort((a, b) -> String.valueOf(b.get("day")).compareTo(String.valueOf(a.get("day"))));
+        v.put("bills", bills);
+        parts.forEach(p -> p.remove("bills"));
+        v.put("branches", parts);
+        return Optional.of(v);
     }
 }

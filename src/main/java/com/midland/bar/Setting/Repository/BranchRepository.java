@@ -145,4 +145,23 @@ public interface BranchRepository extends JpaRepository<Branch, String> {
 
     /** The branches a STAFF login registered - they may log in to these. */
     List<Branch> findAllByCreatedBy(String createdBy);
+
+    /**
+     * The branches of the same owner as this one: every branch a CEO working
+     * here may also work in (home + extra branches). Used to keep one agent
+     * one code across an owner's branches (owner, 2026-12-10).
+     */
+    @org.springframework.data.jpa.repository.Query(value = """
+        WITH ceo AS (
+            SELECT DISTINCT u.uid, u.branch_uid FROM users u
+            JOIN user_roles ur ON ur.user_uid = u.uid
+            JOIN roles r ON r.uid = ur.role_uid
+            LEFT JOIN user_branches ub ON ub.user_uid = u.uid
+            WHERE r.code = 'CEO' AND (u.is_active IS NULL OR u.is_active = true)
+              AND (u.branch_uid = :branchUid OR ub.branch_uid = :branchUid))
+        SELECT branch_uid FROM ceo WHERE branch_uid IS NOT NULL
+        UNION SELECT ub.branch_uid FROM user_branches ub JOIN ceo ON ceo.uid = ub.user_uid
+        UNION SELECT CAST(:branchUid AS varchar)
+        """, nativeQuery = true)
+    java.util.List<String> sameOwnerBranches(@org.springframework.data.repository.query.Param("branchUid") String branchUid);
 }
