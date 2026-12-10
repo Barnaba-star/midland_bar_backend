@@ -389,4 +389,12 @@ public interface BarReportsRepository extends JpaRepository<BarReports, String> 
 """)
     List<Object[]> systemByBranch(@org.springframework.data.repository.query.Param("from") java.time.LocalDate from,
                                   @org.springframework.data.repository.query.Param("to") java.time.LocalDate to);
+
+    /** Mfumo a branch gathered from a day on (owner, 2026-12-10). */
+    @Query("""
+    SELECT COALESCE(SUM(COALESCE(r.systemAmount, 0)), 0) FROM BarReports r
+    WHERE r.branchUid = :branchUid AND r.createdAt >= :from
+""")
+    Long systemSince(@org.springframework.data.repository.query.Param("branchUid") String branchUid,
+                     @org.springframework.data.repository.query.Param("from") java.time.LocalDate from);
 }

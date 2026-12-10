@@ -65,6 +65,19 @@ public class SnippeClient {
             String branchUID,
             int months
     ) {
+        return createMobilePayment(amountTzs, phoneNumber, firstName, lastName, branchUID, months, null);
+    }
+
+    /** kind "COMMISSION": paying the Mfumo gathered, not months (owner, 2026-12-10). */
+    public SnippePaymentResult createMobilePayment(
+            int amountTzs,
+            String phoneNumber,
+            String firstName,
+            String lastName,
+            String branchUID,
+            int months,
+            String kind
+    ) {
         try {
             String normalizedPhone = normalizePhoneNumber(phoneNumber);
 
@@ -83,6 +96,8 @@ public class SnippeClient {
             Map<String, Object> metadata = new LinkedHashMap<>();
             metadata.put("branchUID", branchUID);
             metadata.put("months", String.valueOf(months));
+            if (kind != null)
+                metadata.put("kind", kind);
 
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("payment_type", "mobile");

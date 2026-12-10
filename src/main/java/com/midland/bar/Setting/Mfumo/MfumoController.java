@@ -24,6 +24,21 @@ public class MfumoController {
         return service.mine();
     }
 
+    /** The caller's branch: how it pays, what it owes, by when. */
+    @GetMapping("/bill")
+    public Response<Map<String, Object>> bill() {
+        return service.myBill();
+    }
+
+    /** Main office: {mode: SUBSCRIPTION|COMMISSION, payDays}. */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('BLOCK_BRANCH')")
+    @PostMapping("/billing/{branchUid}")
+    public Response<Map<String, Object>> billing(@PathVariable String branchUid, @RequestBody Map<String, Object> body) {
+        Object d = body == null ? null : body.get("payDays");
+        Integer days = d instanceof Number n ? n.intValue() : null;
+        return service.setBilling(branchUid, body == null ? null : (String) body.get("mode"), days);
+    }
+
     @PreAuthorize("@authChecker.hasPermissionOrRoot('BLOCK_BRANCH')")
     @GetMapping("/branches")
     public Response<List<Map<String, Object>>> list(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,

@@ -24,12 +24,31 @@ public class SubscriptionApplyService {
 
     private final BranchRepository branchRepository;
     private final CommissionService commissionService;
+    private final com.midland.bar.Setting.Mfumo.MfumoService mfumoService;
 
     public void applyCompletedPayment(String branchUID, String reference, JsonNode data) {
         branchRepository.findById(branchUID).ifPresent(branch -> {
 
             if (reference != null && reference.equals(branch.getLastSubscriptionPaymentRef())) {
                 // Already applied this exact payment - Snippe redelivered the event.
+                return;
+            }
+
+            // Mfumo by commission: count the amount, open the next period (owner, 2026-12-10).
+            if ("COMMISSION".equals(data.path("metadata").path("kind").asText(""))) {
+                Integer paid = parseAmount(data);
+                if (paid == null || paid <= 0) {
+                    log.warning("commission payment for branch " + branchUID + " carried no amount");
+                    return;
+                }
+                commissionService.recordPayment(branch, reference, paid, 0);
+                mfumoService.applyPayment(branch, paid);
+                branch.setOpenSubscription(LocalDate.now());
+                branch.setSubscriptionStatus("ACTIVE");
+                branch.setLastPaymentFailure(null);
+                branch.setLastSubscriptionPaymentRef(reference);
+                branchRepository.save(branch);
+                log.info("Mfumo payment " + paid + " for branch " + branchUID);
                 return;
             }
 

@@ -121,6 +121,25 @@ public class Branch extends BaseEntity {
     @Column(name = "system_percent")
     private Integer systemPercent;
 
+    /**
+     * How the branch pays BaronixTZ (owner, 2026-12-10): null/SUBSCRIPTION =
+     * the monthly price; COMMISSION = the Mfumo gathered, every
+     * commissionPayDays days. closeSubscription is then the day it is due.
+     */
+    @Column(name = "billing_mode", length = 20)
+    private String billingMode;
+
+    @Column(name = "commission_pay_days")
+    private Integer commissionPayDays;
+
+    /** Mfumo counted from this day on (when commission billing started). */
+    @Column(name = "commission_since")
+    private LocalDate commissionSince;
+
+    /** Paid towards Mfumo since commissionSince; more than gathered = credit. */
+    @Column(name = "commission_paid")
+    private Long commissionPaid;
+
     @Column(name = "subscription_status")
     private String subscriptionStatus;
 

@@ -40,4 +40,27 @@ class MfumoTest {
         assertNull(mfumo.set(uid, 60).getData());
         reports.systemByBranch(LocalDate.now().minusYears(1), LocalDate.now());
     }
+
+    @Test
+    void commissionBillingCountsPaysAndRolls() {
+        var any = branches.findAll().stream().filter(x -> x.getBranchCode() == null || !"ROOT".equalsIgnoreCase(x.getBranchCode())).findFirst();
+        if (any.isEmpty()) return;
+        String uid = any.get().getUid();
+        assertNull(mfumo.setBilling(uid, "COMMISSION", 2).getData(), "needs a Mfumo % first");
+        mfumo.set(uid, 3);
+        var bill = mfumo.setBilling(uid, "COMMISSION", 2).getData();
+        assertNotNull(bill);
+        assertEquals("COMMISSION", bill.get("mode"));
+        var b = branches.findById(uid).orElseThrow();
+        assertEquals(LocalDate.now(), b.getCommissionSince());
+        assertEquals(0L, mfumo.owed(b));
+        assertFalse(b.getCloseSubscription().isBefore(LocalDate.now().plusDays(2)));
+        mfumo.applyPayment(b, 500);
+        assertEquals(-500L, mfumo.owed(b), "overpaid = credit");
+        assertEquals(LocalDate.now().plusDays(2), b.getCloseSubscription());
+        b.setCloseSubscription(LocalDate.now().minusDays(1));
+        mfumo.rollIfClear(b);
+        assertEquals(LocalDate.now().plusDays(2), b.getCloseSubscription(), "nothing owed: next period opens");
+        assertEquals("SUBSCRIPTION", mfumo.setBilling(uid, "SUBSCRIPTION", null).getData().get("mode"));
+    }
 }

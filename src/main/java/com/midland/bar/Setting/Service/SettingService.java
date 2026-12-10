@@ -34,8 +34,10 @@ public class SettingService {
     private final PlatformSettingService platformSettingService;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final com.midland.bar.Setting.Mfumo.MfumoService mfumoService;
 
-    public SettingService(DatabaseMonitoringRepository repository, BranchRepository branchRepository, SnippeClient snippeClient, BranchService branchService, PlatformSettingService platformSettingService, UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    public SettingService(DatabaseMonitoringRepository repository, BranchRepository branchRepository, SnippeClient snippeClient, BranchService branchService, PlatformSettingService platformSettingService, UserRepository userRepository, PasswordEncoder passwordEncoder, com.midland.bar.Setting.Mfumo.MfumoService mfumoService) {
+        this.mfumoService = mfumoService;
         this.repository = repository;
         this.branchRepository = branchRepository;
         this.snippeClient = snippeClient;
@@ -108,6 +110,10 @@ public class SettingService {
 
         Branch branch = optionalBranch.get();
 
+        // Paying by commission: the Mfumo gathered, the months do not count (owner, 2026-12-10).
+        if (com.midland.bar.Setting.Mfumo.MfumoService.onCommission(branch))
+            return startSubscriptionPayment(branch, LoggerUser.getUser(), subscriptionPaymentDTO.getMonths(), subscriptionPaymentDTO.getPhoneNumber());
+
         if(branch.getSubscriptionAmount() == null || branch.getSubscriptionAmount() <= 0)
             return new Response<>("This Branch Has No Subscription Plan Configured Yet, Contact Admin");
 
@@ -170,14 +176,23 @@ public class SettingService {
     /** Shared by both routes: price it, hand off to Snippe, mark it pending. */
     private Response<Branch> startSubscriptionPayment(Branch branch, User user, int months, String phoneNumber) {
 
-        if (branch.getSubscriptionAmount() == null || branch.getSubscriptionAmount() <= 0)
-            return new Response<>("This Branch Has No Subscription Plan Configured Yet, Contact Admin");
-
-        int amount = branch.getSubscriptionAmount() * months;
-
         int minimum = platformSettingService.current().getMinimumPaymentAmount();
-        if (amount < minimum)
-            return new Response<>("The Total Is Below The Minimum Of " + minimum + " TZS, Choose More Months");
+        boolean commission = com.midland.bar.Setting.Mfumo.MfumoService.onCommission(branch);
+        int amount;
+        if (commission) {
+            long owed = mfumoService.owed(branch);
+            if (owed <= 0)
+                return new Response<>("Hakuna deni la Mfumo kwa sasa");
+            // Below the provider's minimum: pay the minimum, the rest stays as credit.
+            amount = (int) Math.max(owed, minimum);
+            months = 0;
+        } else {
+            if (branch.getSubscriptionAmount() == null || branch.getSubscriptionAmount() <= 0)
+                return new Response<>("This Branch Has No Subscription Plan Configured Yet, Contact Admin");
+            amount = branch.getSubscriptionAmount() * months;
+            if (amount < minimum)
+                return new Response<>("The Total Is Below The Minimum Of " + minimum + " TZS, Choose More Months");
+        }
 
         SnippePaymentResult result = snippeClient.createMobilePayment(
                 amount,
@@ -185,7 +200,8 @@ public class SettingService {
                 user.getFirstName(),
                 user.getLastName(),
                 branch.getUid(),
-                months
+                months,
+                commission ? com.midland.bar.Setting.Mfumo.MfumoService.COMMISSION : null
         );
 
         if(!result.isSuccess())

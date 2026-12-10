@@ -39,6 +39,7 @@ public class UserController {
     private  UserService userService;
     private final com.midland.bar.Config.Security.BranchAccess branchAccess;
     private final UserRepository userRepository;
+    private final com.midland.bar.Setting.Mfumo.MfumoService mfumoService;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenUtil jwtTokenUtil;
     private final PlatformSettingService platformSettingService;
@@ -227,6 +228,9 @@ public class UserController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(blockedBody);
         }
 
+        // Commission billing with nothing owed: the next period opens by itself.
+        if (branch != null && com.midland.bar.Setting.Mfumo.MfumoService.onCommission(branch))
+            mfumoService.rollIfClear(branch);
         if (!exempt
                 && branch != null
                 && branch.getCloseSubscription() != null
@@ -240,6 +244,11 @@ public class UserController {
             expired.put("code", "SUBSCRIPTION_EXPIRED");
             expired.put("branchName", branch.getBranchName());
             expired.put("monthlyAmount", branch.getSubscriptionAmount());
+            // Paying by commission (owner, 2026-12-10): the Mfumo owed instead of months.
+            if (com.midland.bar.Setting.Mfumo.MfumoService.onCommission(branch)) {
+                expired.put("billingMode", "COMMISSION");
+                expired.put("owed", Math.max(0, mfumoService.owed(branch)));
+            }
             // Whether a payment was already tried, and how it went. Without
             // this the screen repeats "expired" after a declined payment and
             // says nothing about why paying did not help.
