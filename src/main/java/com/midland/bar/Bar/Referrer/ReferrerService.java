@@ -72,7 +72,12 @@ public class ReferrerService {
     }
 
     public Response<Map<String, Object>> find(String code) {
-        return byCode(code).map(s -> new Response<>(view(s))).orElseGet(() -> new Response<>("Hakuna agent mwenye code hiyo"));
+        return byCode(code).map(s -> {
+            Map<String, Object> v = view(s);
+            // His page, to WhatsApp him whenever he is looked up (owner, 2026-12-10).
+            v.put("link", agentNotice.linkOf(s));
+            return new Response<>(v);
+        }).orElseGet(() -> new Response<>("Hakuna agent mwenye code hiyo"));
     }
 
     /** {name, phone, idNumber?}: registered once; the same phone gets his code back. */
@@ -89,6 +94,8 @@ public class ReferrerService {
         if (!same.isEmpty()) {
             Map<String, Object> v = view(same.get(0));
             v.put("existing", true);
+            v.put("link", agentNotice.linkOf(same.get(0)));
+            v.put("fullPhone", same.get(0).getPhoneNumber());
             return new Response<>(v);
         }
         BarStaff s = new BarStaff();
