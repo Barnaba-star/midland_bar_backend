@@ -77,4 +77,8 @@ public class BarReports extends TenantEntity {
 
     @Column(name = "stock_purchase_percent")
     private Integer stockPurchaseAmount;
+
+    /** BaronixTZ's share of this line (Mfumo, owner 2026-12-10). */
+    @Column(name = "system_amount")
+    private Integer systemAmount;
 }

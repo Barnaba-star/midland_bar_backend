@@ -117,6 +117,10 @@ public class Branch extends BaseEntity {
     @Column(name = "subscription_days")
     private Integer subscriptionDays;
 
+    /** Mfumo: the percent of every sale that is BaronixTZ's, set by the main office (owner, 2026-12-10). */
+    @Column(name = "system_percent")
+    private Integer systemPercent;
+
     @Column(name = "subscription_status")
     private String subscriptionStatus;
 

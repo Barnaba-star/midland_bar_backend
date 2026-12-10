@@ -9,6 +9,8 @@ public interface StaffCommissionTotalProjection {
     String getBarCategory();
     String getStaffCode();
     String getPhoneNumber();
+    /** Agent's ID number, to show he is genuine (owner, 2026-12-10). */
+    String getIdNumber();
     /** An agent (bodaboda, dalali) who brings customers, not a waiter. */
     Boolean getReferrer();
     /** Days in the range with a commission row. */

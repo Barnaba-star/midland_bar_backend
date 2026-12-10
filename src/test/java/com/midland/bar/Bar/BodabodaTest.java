@@ -80,7 +80,8 @@ class BodabodaTest {
 
     @Test
     void hisCodeTakesHalfTheWaitersCommissionAndStaysHisForGood() {
-        Map<String, Object> rider = referrerService.register(Map.of("name", "Hamisi  Juma", "phone", "+255 712 000 333")).getData();
+        assertNull(referrerService.register(Map.of("name", "Hamisi  Juma", "phone", "+255 712 000 333")).getData(), "a new agent needs his ID number");
+        Map<String, Object> rider = referrerService.register(Map.of("name", "Hamisi  Juma", "phone", "+255 712 000 333", "idNumber", "19900101-12345-00001-23")).getData();
         assertNotNull(rider);
         String code = (String) rider.get("code");
         assertTrue(code.matches("B\\d{4}"), "a B-code: " + code);

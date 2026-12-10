@@ -379,4 +379,14 @@ public interface BarReportsRepository extends JpaRepository<BarReports, String> 
 """)
     long referrerShareOfBill(@org.springframework.data.repository.query.Param("uid") String uid,
                              @org.springframework.data.repository.query.Param("billUid") String billUid);
+
+    /** Mfumo per branch over days: [branchUid, sales, systemAmount] (owner, 2026-12-10). */
+    @Query("""
+    SELECT r.branchUid, SUM(COALESCE(s.lineTotal, 0)), SUM(COALESCE(r.systemAmount, 0))
+    FROM BarReports r JOIN r.barSales s
+    WHERE r.createdAt BETWEEN :from AND :to AND (s.isActive IS NULL OR s.isActive = true)
+    GROUP BY r.branchUid
+""")
+    List<Object[]> systemByBranch(@org.springframework.data.repository.query.Param("from") java.time.LocalDate from,
+                                  @org.springframework.data.repository.query.Param("to") java.time.LocalDate to);
 }

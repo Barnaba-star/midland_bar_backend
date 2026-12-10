@@ -54,4 +54,5 @@ public class RecipeCommissionRow implements ServiceCommissionProjection {
     @Override public Integer getWaterPercent() { return row.getWaterPercent(); }
     @Override public Integer getStockPurchasePercent() { return row.getStockPurchasePercent(); }
     @Override public Integer getTotalPercent() { return row.getTotalPercent(); }
+    @Override public Integer getSystemPercent() { return row.getSystemPercent(); }
 }

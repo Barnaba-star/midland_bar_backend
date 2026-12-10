@@ -63,4 +63,6 @@ public interface ServiceCommissionProjection {
     Integer getWaterPercent();
     Integer getStockPurchasePercent();
     Integer getTotalPercent();
+    /** Mfumo (owner, 2026-12-10). */
+    Integer getSystemPercent();
 }

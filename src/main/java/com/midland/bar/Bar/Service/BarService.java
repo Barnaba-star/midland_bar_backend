@@ -57,6 +57,7 @@ public class BarService {
     private final com.midland.bar.Bar.Repository.WorkShiftRepository workShiftRepository;
     private final com.midland.bar.Bar.Repository.BillDiscountRepository billDiscountRepository;
     private final com.midland.bar.Setting.Repository.SystemSettingRepository systemSettingRepository;
+    private final com.midland.bar.Setting.Repository.BranchRepository mfumoBranchRepository;
     private final com.midland.bar.Config.Security.AuthChecker authChecker;
   /** The payment methods a payout may go by - the same as a bill's. */
   private static final java.util.Set<String> PAYOUT_METHODS = java.util.Set.of("cash", "mpesa", "tigopesa", "airtelmoney", "halopesa", "bank");
@@ -438,8 +439,14 @@ public class BarService {
                 return new Response<>("Each percentage must be between 0 and 100");
             total += part == null ? 0 : part;
         }
-        if (total > 100)
-            return new Response<>("The percentages add up to " + total + "% - they cannot pass 100%");
+        // Mfumo (BaronixTZ's share) is set by the main office per branch and
+        // sits inside the 100% with the other eleven (owner, 2026-12-10).
+        int system = systemPercentOfBranch(LoggerUser.getBranchUID());
+        if (total + system > 100)
+            return new Response<>(system > 0
+                    ? "Mafungu yako ni " + total + "% na Mfumo ni " + system + "% - jumla " + (total + system) + "%. Yasizidi 100% (punguza mafungu hadi " + (100 - system) + "%)."
+                    : "The percentages add up to " + total + "% - they cannot pass 100%");
+        total += system;
 
         Commission commission = null;
         if(commissionDTO.getUid() !=null){
@@ -477,6 +484,7 @@ public class BarService {
         commission.setWaterPercent(commissionDTO.getWaterPercent());
         commission.setRentPercent(commissionDTO.getRentPercent());
         commission.setStockPurchasePercent(commissionDTO.getStockPurchasePercent());
+        commission.setSystemPercent(system == 0 ? null : system);
         try{
             return new Response<>(commissionRepository.save(commission));
         } catch (Exception e) {
@@ -1230,6 +1238,7 @@ public class BarService {
             report.setLukuAmount(calculatePercentage(commission.getLukuPercent(), lineTotal));
             report.setWaterAmount(calculatePercentage(commission.getWaterPercent(), lineTotal));
             report.setStockPurchaseAmount(calculatePercentage(commission.getStockPurchasePercent(), lineTotal));
+            report.setSystemAmount(calculatePercentage(commission.getSystemPercent(), lineTotal));
             reports.add(report);
 
             // The seller's cut is the same staffAmount the report carries, so
@@ -1255,6 +1264,7 @@ public class BarService {
             addIncomeExpense("Rent", amount, commission.getRentPercent(), branchUID, weekStart, pots);
             addIncomeExpense("Loan", amount, commission.getLoanPercent(), branchUID, weekStart, pots);
             addIncomeExpense("Stock Purchase", amount, commission.getStockPurchasePercent(), branchUID, weekStart, pots);
+            addIncomeExpense("System", amount, commission.getSystemPercent(), branchUID, weekStart, pots);
 
             int toPurchasePot = calculatePercentage(commission.getStockPurchasePercent(), lineTotal);
             StockAndPurchase pot = purchasePots.get(service.getUid());
@@ -1723,6 +1733,7 @@ public class BarService {
                 report.setLukuAmount(minus(report.getLukuAmount(), calculatePercentage(commission.getLukuPercent(), amount)));
                 report.setWaterAmount(minus(report.getWaterAmount(), calculatePercentage(commission.getWaterPercent(), amount)));
                 report.setStockPurchaseAmount(minus(report.getStockPurchaseAmount(), calculatePercentage(commission.getStockPurchasePercent(), amount)));
+                report.setSystemAmount(minus(report.getSystemAmount(), calculatePercentage(commission.getSystemPercent(), amount)));
             }
         }
 
@@ -1740,6 +1751,7 @@ public class BarService {
             addIncomeExpense("Rent", back, commission.getRentPercent(), branchUID, soldWeek, pots);
             addIncomeExpense("Loan", back, commission.getLoanPercent(), branchUID, soldWeek, pots);
             addIncomeExpense("Stock Purchase", back, commission.getStockPurchasePercent(), branchUID, soldWeek, pots);
+            addIncomeExpense("System", back, commission.getSystemPercent(), branchUID, soldWeek, pots);
 
             int fromPurchasePot = calculatePercentage(commission.getStockPurchasePercent(), amount);
             for (StockAndPurchase pot : stockAndPurchaseRepository.findCurrentWeekByServices(branchUID, List.of(service.getUid()), soldWeek)) {
@@ -3291,6 +3303,13 @@ public class BarService {
             }
         }
         return byService;
+    }
+
+    /** Mfumo % the main office set for a branch, 0 when none (owner, 2026-12-10). */
+    public int systemPercentOfBranch(String branchUid) {
+        if (branchUid == null)
+            return 0;
+        return mfumoBranchRepository.findById(branchUid).map(b -> b.getSystemPercent() == null ? 0 : b.getSystemPercent()).orElse(0);
     }
 
     private Integer calculatePercentage(Integer percentage, Integer amount) {

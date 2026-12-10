@@ -66,7 +66,8 @@ public interface CommissionRepository extends JpaRepository<Commission, String> 
                    c.maintenancePercent AS maintenancePercent, c.emergencyPercent AS emergencyPercent,
                    c.otherPercent AS otherPercent, c.rentPercent AS rentPercent, c.loanPercent AS loanPercent,
                    c.lukuPercent AS lukuPercent, c.waterPercent AS waterPercent,
-                   c.stockPurchasePercent AS stockPurchasePercent, c.totalPercent AS totalPercent
+                   c.stockPurchasePercent AS stockPurchasePercent, c.totalPercent AS totalPercent,
+                   c.systemPercent AS systemPercent
             FROM BarServiceEntity s
             LEFT JOIN BarServiceEntity src ON src.uid = s.stockSourceUid AND src.branchUid = s.branchUid
             LEFT JOIN Commission c ON c.barService = s AND c.isActive = true AND c.branchUid = s.branchUid
@@ -120,4 +121,8 @@ public interface CommissionRepository extends JpaRepository<Commission, String> 
             @Param("serviceUids") Collection<String> serviceUids,
             @Param("branchUID") String branchUID
     );
+
+    /** Every split of a branch, to move them with a new Mfumo % (owner, 2026-12-10). */
+    @Query("SELECT c FROM Commission c WHERE c.branchUid = :branchUID")
+    java.util.List<Commission> findAllOfBranch(@org.springframework.data.repository.query.Param("branchUID") String branchUID);
 }

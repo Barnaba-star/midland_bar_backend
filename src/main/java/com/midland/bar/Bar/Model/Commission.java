@@ -60,4 +60,8 @@ public class   Commission extends TenantEntity {
 
     @Column(name = "stock_purchase_percent")
     private Integer stockPurchasePercent;
+
+    /** The 12th part: BaronixTZ's own share, set by the main office per branch (owner, 2026-12-10). */
+    @Column(name = "system_percent")
+    private Integer systemPercent;
 }
