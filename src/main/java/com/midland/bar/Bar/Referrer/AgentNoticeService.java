@@ -210,4 +210,79 @@ public class AgentNoticeService {
         v.put("branches", parts);
         return Optional.of(v);
     }
+
+    // ---- His own sign-in: code + phone (owner, 2026-12-10) ----
+
+    private static final int MAX_TRIES = 5;
+    private static final long BLOCK_MS = 15 * 60_000L;
+    private final Map<String, long[]> tries = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private boolean blocked(String key) {
+        long[] t = tries.get(key);
+        if (t == null)
+            return false;
+        if (System.currentTimeMillis() - t[1] > BLOCK_MS) {
+            tries.remove(key);
+            return false;
+        }
+        return t[0] >= MAX_TRIES;
+    }
+
+    private void failed(String key) {
+        if (tries.size() > 20_000)
+            tries.clear();
+        tries.compute(key, (k, t) -> t == null || System.currentTimeMillis() - t[1] > BLOCK_MS
+                ? new long[]{1, System.currentTimeMillis()} : new long[]{t[0] + 1, t[1]});
+    }
+
+    /** His code and his phone number: the token of his page, or why not. Five misses = wait 15 minutes. */
+    public Map<String, Object> login(String code, String phone, String ip) {
+        String c = code == null ? "" : code.trim().toUpperCase().replaceAll("\\s+", "");
+        if (c.matches("\\d{4}"))
+            c = "B" + c;
+        String p = SmsService.normalise(phone);
+        String ipKey = "ip:" + (ip == null ? "?" : ip);
+        String codeKey = "code:" + c;
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (blocked(ipKey) || blocked(codeKey)) {
+            out.put("error", "Umejaribu mara nyingi. Subiri dakika 15 ujaribu tena.");
+            return out;
+        }
+        if (c.isEmpty() || p == null) {
+            out.put("error", "Andika code yako na namba yako ya simu.");
+            return out;
+        }
+        for (BarStaff s : barStaffRepository.findReferrersByCodeAnyBranch(c)) {
+            if (p.equals(SmsService.normalise(s.getPhoneNumber()))) {
+                tries.remove(ipKey);
+                tries.remove(codeKey);
+                out.put("token", tokenOf(s));
+                return out;
+            }
+        }
+        failed(ipKey);
+        failed(codeKey);
+        out.put("error", "Code au namba ya simu si sahihi.");
+        return out;
+    }
+
+    /** A home-screen icon that opens straight on his page. */
+    public Optional<Map<String, Object>> manifest(String token) {
+        if (token == null || barStaffRepository.findByAgentToken(token).isEmpty())
+            return Optional.empty();
+        String base = webUrl.endsWith("/") ? webUrl.substring(0, webUrl.length() - 1) : webUrl;
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", "/agent/" + token);
+        m.put("name", "BaronixTZ Agent");
+        m.put("short_name", "Agent");
+        m.put("start_url", base + "/agent/" + token);
+        m.put("scope", base + "/agent/");
+        m.put("display", "standalone");
+        m.put("background_color", "#0e0c0a");
+        m.put("theme_color", "#2b2118");
+        m.put("icons", List.of(
+                Map.of("src", base + "/baronix-b-192.png", "sizes", "192x192", "type", "image/png"),
+                Map.of("src", base + "/baronix-b-512.png", "sizes", "512x512", "type", "image/png")));
+        return Optional.of(m);
+    }
 }

@@ -111,6 +111,10 @@ public interface BarStaffRepository extends JpaRepository<BarStaff, String> {
     @Query("SELECT s FROM BarStaff s WHERE s.referrer = true AND s.isActive = true AND s.phoneNumber = :phone AND s.branchUid IN :branches ORDER BY s.createdAt")
     List<BarStaff> findReferrersByPhoneIn(@Param("phone") String phone, @Param("branches") java.util.Collection<String> branches);
 
+    /** An agent by his code in any branch, for his own sign-in with code + phone (owner, 2026-12-10). */
+    @Query("SELECT s FROM BarStaff s WHERE s.referrer = true AND s.isActive = true AND UPPER(s.staffCode) = :code ORDER BY s.createdAt")
+    List<BarStaff> findReferrersByCodeAnyBranch(@Param("code") String code);
+
     /** The same agent (by code) in other branches of the same owner. */
     @Query("SELECT s FROM BarStaff s WHERE s.referrer = true AND s.isActive = true AND UPPER(s.staffCode) = :code AND s.branchUid IN :branches ORDER BY s.createdAt")
     List<BarStaff> findReferrersByCodeIn(@Param("code") String code, @Param("branches") java.util.Collection<String> branches);
