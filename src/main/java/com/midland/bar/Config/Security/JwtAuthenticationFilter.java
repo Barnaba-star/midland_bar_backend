@@ -28,6 +28,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final UserRepository userRepository;
     private final com.midland.bar.Setting.Repository.BranchRepository branchRepository;
     private final com.midland.bar.Bar.Repository.BarStaffRepository barStaffRepository;
+    private final com.midland.bar.Setting.Service.PlatformSettingService platformSettingService;
 
     /**
      * The customers' window (/public/**, a table's QR card) is open to all and
@@ -135,6 +136,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
+        // The branch's payment period ran out, grace days included, while they
+        // were signed in (owner, 2026-12-12): turned away until it is paid,
+        // monthly or commission alike. The main office never is.
+        if (!isRoot && !isPasswordChangePath(request)
+                && SecurityContextHolder.getContext().getAuthentication() != null
+                && SecurityContextHolder.getContext().getAuthentication().getPrincipal() instanceof User signedIn
+                && !"ROOT".equalsIgnoreCase(signedIn.getBranch() == null ? null : signedIn.getBranch().getBranchCode())
+                && lapsed(signedIn.getBranch())
+                && !branchAccess.isMainOffice(signedIn)) {
+            expired(response);
+            return;
+        }
+
         // An account still on its texted password holds a token that opens
         // one door only. Hiding the rest in the UI is not enough - the token
         // is a bearer credential, and whoever read that SMS has it too.
@@ -176,6 +190,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             blocked(response);
             return;
         }
+        if (branch != null && !"ROOT".equalsIgnoreCase(branch.getBranchCode()) && lapsed(branch)) {
+            expired(response);
+            return;
+        }
         // Removed (or moved) since signing in: the token no longer counts.
         boolean stillHere = branch != null && staffUid != null
                 && Boolean.TRUE.equals(PrincipalCache.get("s:" + staffUid + ":" + branchUID,
@@ -195,6 +213,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             SecurityContextHolder.getContext().setAuthentication(auth);
         }
         filterChain.doFilter(request, response);
+    }
+
+    /** Same rule as sign-in: end date plus the platform's grace days is behind us. */
+    private boolean lapsed(com.midland.bar.Setting.Model.Branch b) {
+        if (b == null || b.getCloseSubscription() == null)
+            return false;
+        Integer grace = platformSettingService.current().getGracePeriodDays();
+        return b.getCloseSubscription().isBefore(java.time.LocalDate.now().minusDays(grace == null ? 0 : grace));
+    }
+
+    private static void expired(HttpServletResponse response) throws IOException {
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.getWriter().write("{\"status\":403,\"code\":\"SUBSCRIPTION_EXPIRED\"}");
     }
 
     private static void blocked(HttpServletResponse response) throws IOException {

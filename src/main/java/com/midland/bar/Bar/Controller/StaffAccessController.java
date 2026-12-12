@@ -53,6 +53,7 @@ public class StaffAccessController {
     private final BarStaffRepository barStaffRepository;
     private final BranchRepository branchRepository;
     private final PlatformSettingService platformSettingService;
+    private final com.midland.bar.Setting.Mfumo.MfumoService mfumoService;
     private final BCryptPasswordEncoder passwordEncoder;
     private final com.midland.bar.Bar.Service.StaffCodeService staffCodeService;
     private final com.midland.bar.Config.Security.LoginThrottle loginThrottle;
@@ -291,6 +292,9 @@ public class StaffAccessController {
         if (branch.isBlocked())
             return refuse(HttpStatus.FORBIDDEN, "BRANCH_BLOCKED", null);
 
+        // Commission billing with nothing owed: the next period opens by itself.
+        if (com.midland.bar.Setting.Mfumo.MfumoService.onCommission(branch))
+            mfumoService.rollIfClear(branch);
         // Same lapsed-subscription rule as an ordinary sign-in (ROOT branch exempt).
         Integer graceDays = platformSettingService.current().getGracePeriodDays();
         LocalDate lockoutDate = LocalDate.now().minusDays(graceDays == null ? 0 : graceDays);
