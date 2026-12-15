@@ -189,8 +189,20 @@ public class BurudaniService {
         if (r.getServiceUid() != null)
             return barServiceRepository.findById(r.getServiceUid()).map(sv -> sv.getServiceName()).orElse("");
         if (r.getCategory() != null && !r.getCategory().isBlank())
-            return r.getCategory();
+            return categoryName(r.getCategory());
         return "Vyote";
+    }
+
+    /** The TV speaks Kiswahili: an offer on a whole kind shows "Chakula", not "FOOD" (owner, 2026-12-15). */
+    static String categoryName(String code) {
+        return switch (code.trim().toUpperCase()) {
+            case "DRINK" -> "Vinywaji";
+            case "FOOD" -> "Chakula";
+            case "SHISHA" -> "Shisha";
+            case "POOL" -> "Pool";
+            case "JUICE" -> "Juisi";
+            default -> code;
+        };
     }
 
     private static List<String> leagueIds(BurudaniSetting s) {
