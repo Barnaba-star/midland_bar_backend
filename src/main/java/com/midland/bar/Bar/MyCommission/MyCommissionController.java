@@ -35,6 +35,7 @@ public class MyCommissionController {
 
     private final EntityManager em;
     private final BarStaffRepository barStaffRepository;
+    private final com.midland.bar.Bar.Table.TableCallRepository callRepository;
 
     @PreAuthorize("@authChecker.hasPermissionOrRoot('VIEW_SALES')")
     @GetMapping("/myCommission")
@@ -135,8 +136,37 @@ public class MyCommissionController {
         toCodesOut.put("year", codes[4]);
         toCodesOut.put("riders", riders);
 
+        // Asante (owner, 2026-12-15): thank-yous customers sent to the bar's number for this waiter.
+        long[] ty = new long[4]; // today, week, month, owed
+        List<Map<String, Object>> tyLines = new ArrayList<>();
+        for (var c : callRepository.findAsante(branch, from.atStartOfDay())) {
+            if (!who.equals(c.getStaffUid())) continue;
+            long a = c.getPayAmount() == null ? 0 : c.getPayAmount();
+            LocalDate d = c.getCalledAt().toLocalDate();
+            if (d.equals(today)) ty[0] += a;
+            if (!d.isBefore(weekStart)) ty[1] += a;
+            if (!d.isBefore(monthStart)) ty[2] += a;
+            if (!d.isBefore(today.minusDays(DAYS - 1)) && tyLines.size() < 50) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("at", c.getCalledAt());
+                m.put("amount", a);
+                m.put("billCode", c.getBillCode());
+                m.put("paid", c.getTipPaidAt() != null);
+                tyLines.add(m);
+            }
+        }
+        for (var c : callRepository.findAsanteOwed(branch))
+            if (who.equals(c.getStaffUid())) ty[3] += c.getPayAmount() == null ? 0 : c.getPayAmount();
+        Map<String, Object> asante = new LinkedHashMap<>();
+        asante.put("today", ty[0]);
+        asante.put("week", ty[1]);
+        asante.put("month", ty[2]);
+        asante.put("owed", ty[3]);
+        asante.put("lines", tyLines);
+
         BarStaff s = staff.get();
         Map<String, Object> out = new LinkedHashMap<>();
+        out.put("asante", asante);
         out.put("toCodes", toCodesOut);
         out.put("name", (Objects.toString(s.getFirstName(), "") + " " + Objects.toString(s.getLastName(), "")).trim());
         out.put("today", sums(tday));

@@ -145,6 +145,32 @@ public class PushService {
             job.run();
     }
 
+    /**
+     * The waiter's own phone: a thank-you was confirmed for them (Asante,
+     * owner 2026-12-15) - a plain notice, not the customer alarm.
+     */
+    public void thank(String branchUid, String staffUid, String billUid, String key, String body) {
+        if (fcm == null || branchUid == null || staffUid == null) return;
+        Runnable job = () -> sender.submit(() -> {
+            try {
+                List<PushToken> rows = repository.findByBranchUidAndStaffUid(branchUid, staffUid)
+                        .stream().filter(t -> t.getPurpose() == null).toList();
+                deliver(rows, "ASANTE", key, billUid, staffUid, "UMEPOKEA ASANTE 🙏", body);
+            } catch (Exception e) {
+                log.warn("Asante push failed: {}", e.getMessage());
+            }
+        });
+        if (TransactionSynchronizationManager.isSynchronizationActive())
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    job.run();
+                }
+            });
+        else
+            job.run();
+    }
+
     private void send(String branchUid, String staffUid, String billUid, String key, String body) {
         try {
             // The CEO's phone is not a waiter's: it rings only for payouts.

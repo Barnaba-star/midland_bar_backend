@@ -18,9 +18,19 @@ public interface TableCallRepository extends JpaRepository<TableCall, String> {
     Optional<TableCall> findOpenFor(@Param("tableUid") String tableUid, @Param("kind") String kind, @Param("since") LocalDateTime since);
 
     /** The same transaction reference already claimed in this branch (not turned down) - a copied SMS. */
-    @Query("SELECT COUNT(c) FROM TableCall c WHERE c.branchUid = :branchUID AND c.kind = 'PAID' AND c.isActive = true "
+    @Query("SELECT COUNT(c) FROM TableCall c WHERE c.branchUid = :branchUID AND c.kind IN ('PAID', 'ASANTE') AND c.isActive = true "
             + "AND LOWER(c.payRef) = LOWER(:ref) AND c.calledAt >= :since AND (c.outcome IS NULL OR c.outcome <> 'REJECTED')")
     long countRefUsed(@Param("branchUID") String branchUID, @Param("ref") String ref, @Param("since") LocalDateTime since);
+
+    /** Thank-yous the cashier confirmed for a branch since a day, newest first (Asante, owner 2026-12-15). */
+    @Query("SELECT c FROM TableCall c WHERE c.branchUid = :branchUID AND c.kind = 'ASANTE' AND c.isActive = true "
+            + "AND c.outcome = 'CONFIRMED' AND c.calledAt >= :since ORDER BY c.calledAt DESC")
+    List<TableCall> findAsante(@Param("branchUID") String branchUID, @Param("since") LocalDateTime since);
+
+    /** Confirmed thank-yous the bar has not handed to the waiter yet - any date. */
+    @Query("SELECT c FROM TableCall c WHERE c.branchUid = :branchUID AND c.kind = 'ASANTE' AND c.isActive = true "
+            + "AND c.outcome = 'CONFIRMED' AND c.tipPaidAt IS NULL ORDER BY c.calledAt")
+    List<TableCall> findAsanteOwed(@Param("branchUID") String branchUID);
 
     @Query("SELECT c FROM TableCall c WHERE c.uid = :uid AND c.branchUid = :branchUID AND c.isActive = true")
     Optional<TableCall> findInBranch(@Param("uid") String uid, @Param("branchUID") String branchUID);

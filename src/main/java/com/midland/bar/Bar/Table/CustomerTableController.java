@@ -104,6 +104,12 @@ public class CustomerTableController {
         return actions.paid(token, body);
     }
 
+    /** {method, name, ref, amount} - a thank-you for the waiter, sent to the bar's own number (owner, 2026-12-15). */
+    @PostMapping("/{token}/asante")
+    public Response<Map<String, Object>> asante(@PathVariable String token, @RequestBody Map<String, Object> body) {
+        return actions.asante(token, body);
+    }
+
     /** The customer's "Nimelipa": still with the cashier, confirmed, or turned down (and why). */
     @GetMapping("/{token}/paid/{claim}")
     public Response<Map<String, Object>> paidStatus(@PathVariable String token, @PathVariable String claim) {

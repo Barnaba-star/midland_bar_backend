@@ -33,6 +33,13 @@ public class TableCall extends TenantEntity {
     public static final String ORDER = "ORDER";
     /** Burudani: a customer won Chemsha Bongo (owner, 2026-11-28) - call them for the prize. */
     public static final String WIN = "WIN";
+    /**
+     * "Asante" (owner, 2026-12-15): a thank-you for the waiter, sent by the
+     * customer to the bar's own Lipa Namba with its ref. The cashier checks it
+     * like "Nimelipa"; once confirmed the bar owes it to the waiter until paid.
+     * Cash thank-yous stay between the customer and the waiter.
+     */
+    public static final String ASANTE = "ASANTE";
 
     @Column(name = "table_uid", length = 64, nullable = false)
     private String tableUid;
@@ -86,6 +93,13 @@ public class TableCall extends TenantEntity {
 
     @Column(name = "staff_name", length = 120)
     private String staffName;
+
+    /** ASANTE: when the bar handed the thank-you to the waiter, and who did. */
+    @Column(name = "tip_paid_at")
+    private LocalDateTime tipPaidAt;
+
+    @Column(name = "tip_paid_by", length = 120)
+    private String tipPaidBy;
 
     /**
      * Written by a customer's phone - nobody is signed in, so the branch is

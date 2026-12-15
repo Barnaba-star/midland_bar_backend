@@ -502,13 +502,82 @@ public class TableActionsService {
         return new Response<>(Map.of("sent", true, "claim", c.getUid()));
     }
 
+    /** Smallest and largest thank-you a customer may send (Asante, owner 2026-12-15). */
+    static final int ASANTE_MIN = 500;
+    static final int ASANTE_MAX = 500_000;
+
+    /**
+     * "Asante" (owner, 2026-12-15): the customer sent a thank-you for the
+     * waiter to the bar's own Lipa Namba - {method, name, ref, amount}. The
+     * waiter is the bill's (bill QR) or who took the table's latest order.
+     * The cashier checks the ref like "Nimelipa"; confirmed, the bar owes it
+     * to the waiter. Cash thank-yous are not recorded.
+     */
+    public Response<Map<String, Object>> asante(String token, Map<String, Object> body) {
+        BarTable t = table(token).orElse(null);
+        if (t == null)
+            return new Response<>("TABLE_NOT_FOUND");
+        String method = trim(body.get("method"), 20);
+        String name = trim(body.get("name"), 60);
+        String ref = trim(body.get("ref"), 40);
+        String amountText = trim(body.get("amount"), 15);
+        if (ref == null)
+            return new Response<>("REF_REQUIRED");
+        Integer amount = null;
+        if (amountText != null) {
+            try {
+                amount = Integer.parseInt(amountText.replaceAll("[^0-9]", ""));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (amount == null || amount < ASANTE_MIN || amount > ASANTE_MAX)
+            return new Response<>("AMOUNT");
+
+        com.midland.bar.Bar.Model.SalesOpened bill = billOf(t);
+        String staffUid = bill != null ? bill.getStaffUid() : waiterUidOf(t.getUid());
+        String staffName = bill != null ? bill.getStaffName() : waiterOf(t.getUid());
+        if (staffUid == null)
+            return new Response<>("NO_WAITER");
+
+        LocalDateTime now = LocalDateTime.now();
+        Optional<TableCall> open = callRepository.findOpenFor(t.getUid(), TableCall.ASANTE, now.minusHours(CALL_HOURS));
+        if (open.isPresent() && open.get().getCalledAt().isAfter(now.minusSeconds(CALL_REST_SECONDS)))
+            return new Response<>("TOO_SOON");
+        if (callRepository.countRefUsed(t.getBranchUid(), ref, now.minusDays(14)) > 0)
+            return new Response<>("REF_USED");
+
+        TableCall c = new TableCall();
+        c.setBranchUid(t.getBranchUid());
+        c.setTableUid(t.getUid());
+        c.setTableName(t.getName());
+        c.setKind(TableCall.ASANTE);
+        c.setPayMethod(method);
+        c.setPayRef(ref);
+        c.setPayAmount(amount);
+        c.setStaffUid(staffUid);
+        c.setStaffName(staffName);
+        if (bill != null) {
+            c.setBillUid(bill.getUid());
+            c.setBillCode(bill.getSalesCode());
+        }
+        c.setNote(String.join(" · ", java.util.stream.Stream.of(
+                "Asante kwa " + (staffName == null ? "mhudumu" : staffName),
+                bill == null ? null : "Bill " + bill.getSalesCode(), method, name, "ref " + ref,
+                "Tsh " + amount).filter(Objects::nonNull).toList()));
+        c.setCalledAt(now);
+        callRepository.save(c);
+        liveEvents.publish(t.getBranchUid(), TOPIC_CALLS);
+        return new Response<>(Map.of("sent", true, "claim", c.getUid()));
+    }
+
     /** The customer watching their "Nimelipa": PENDING, CONFIRMED (or the bill is paid) or REJECTED with the reason. */
     public Response<Map<String, Object>> paidStatus(String token, String claimUid) {
         BarTable t = table(token).orElse(null);
         if (t == null)
             return new Response<>("TABLE_NOT_FOUND");
         TableCall c = callRepository.findInBranch(claimUid, t.getBranchUid())
-                .filter(x -> TableCall.PAID.equals(x.getKind()) && t.getUid().equals(x.getTableUid())).orElse(null);
+                .filter(x -> (TableCall.PAID.equals(x.getKind()) || TableCall.ASANTE.equals(x.getKind()))
+                        && t.getUid().equals(x.getTableUid())).orElse(null);
         if (c == null)
             return new Response<>("CLAIM_NOT_FOUND");
         String status = "PENDING";
@@ -525,6 +594,8 @@ public class TableActionsService {
         out.put("amount", c.getPayAmount());
         out.put("ref", c.getPayRef());
         out.put("billCode", c.getBillCode());
+        out.put("kind", c.getKind());
+        out.put("staffName", c.getStaffName());
         return new Response<>(out);
     }
 
@@ -846,8 +917,12 @@ public class TableActionsService {
 
     private Response<TableCall> settle(String uid, String outcome, String reason) {
         TableCall c = callRepository.findInBranch(uid, LoggerUser.getBranchUIDOrMain()).orElse(null);
-        if (c == null || !TableCall.PAID.equals(c.getKind()))
+        if (c == null || !(TableCall.PAID.equals(c.getKind()) || TableCall.ASANTE.equals(c.getKind())))
             return new Response<>("Call Not Found");
+        // A waiter signed in with code + PIN never settles a thank-you - their own or a colleague's.
+        if (TableCall.ASANTE.equals(c.getKind()) && com.midland.bar.Config.Security.StaffSession.active())
+            return new Response<>("Cashier ndiye anathibitisha asante");
+        boolean firstConfirm = "CONFIRMED".equals(outcome) && !"CONFIRMED".equals(c.getOutcome());
         c.setOutcome(outcome);
         c.setRejectReason(reason);
         if (c.getDoneAt() == null) {
@@ -856,6 +931,11 @@ public class TableActionsService {
         }
         callRepository.save(c);
         liveEvents.publish(c.getBranchUid(), TOPIC_CALLS);
+        // The waiter hears of their thank-you at once (owner, 2026-12-15).
+        if (firstConfirm && TableCall.ASANTE.equals(c.getKind()) && c.getStaffUid() != null)
+            pushService.thank(c.getBranchUid(), c.getStaffUid(), c.getBillUid(), "a" + c.getUid(),
+                    "Umepokea asante Tsh " + String.format("%,d", c.getPayAmount() == null ? 0 : c.getPayAmount())
+                            + (c.getBillCode() == null ? "" : " kutoka bill " + c.getBillCode()));
         return new Response<>(c);
     }
 
