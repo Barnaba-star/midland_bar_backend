@@ -50,6 +50,7 @@ public class BillPaymentService {
     private final BarService barService;
     private final com.midland.bar.Bar.Repository.OfferUseRepository offerUseRepository;
     private final com.midland.bar.Setting.Repository.SystemSettingRepository systemSettingRepository;
+    private final com.midland.bar.Bar.Table.TableCallRepository tableCallRepository;
 
     /**
      * Settles a bill in one or more payments. The amount due is worked out
@@ -376,6 +377,10 @@ public class BillPaymentService {
         receipt.put("offerTotal", offerTotal);
         receipt.put("offerCustomer", offerCustomer);
         receipt.put("toPay", Math.max(0, total - offerTotal));
+        // Asante (owner, 2026-12-15): thank-yous for the waiter on this bill - apart from the bill's total.
+        long asante = tableCallRepository.findAsanteOfBill(bill.getUid()).stream()
+                .mapToLong(c -> c.getPayAmount() == null ? 0 : c.getPayAmount()).sum();
+        receipt.put("asanteTotal", asante);
         receipt.put("traReceiptNo", bill.getTraReceiptNo());
         receipt.put("traVerifyCode", bill.getTraVerifyCode());
         receipt.put("lines", lines);

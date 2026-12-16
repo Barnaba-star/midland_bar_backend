@@ -32,6 +32,10 @@ public interface TableCallRepository extends JpaRepository<TableCall, String> {
             + "AND c.outcome = 'CONFIRMED' AND c.tipPaidAt IS NULL ORDER BY c.calledAt")
     List<TableCall> findAsanteOwed(@Param("branchUID") String branchUID);
 
+    /** Thank-yous confirmed for one bill (shown on its receipt). */
+    @Query("SELECT c FROM TableCall c WHERE c.billUid = :billUid AND c.kind = 'ASANTE' AND c.isActive = true AND c.outcome = 'CONFIRMED'")
+    List<TableCall> findAsanteOfBill(@Param("billUid") String billUid);
+
     @Query("SELECT c FROM TableCall c WHERE c.uid = :uid AND c.branchUid = :branchUID AND c.isActive = true")
     Optional<TableCall> findInBranch(@Param("uid") String uid, @Param("branchUID") String branchUID);
 }

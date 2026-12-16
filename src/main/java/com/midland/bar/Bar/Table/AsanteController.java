@@ -22,6 +22,61 @@ import java.util.*;
 public class AsanteController {
 
     private final TableCallRepository callRepository;
+    private final com.midland.bar.Bar.Repository.SalesOpenedRepository salesOpenedRepository;
+    private final com.midland.bar.Bar.Push.PushService pushService;
+
+    /**
+     * Paid more than the bill and the extra is a thank-you for its waiter
+     * (owner, 2026-12-15): 34,000 bill, 39,000 paid - 5,000 asante. Any way of
+     * paying, cash too (it is in the bar's drawer). The cashier took the money,
+     * so it is confirmed at once and the waiter is told. {amount, method}
+     */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('SAVE_SALES')")
+    @Transactional
+    @PostMapping("/bill/{billUid}")
+    public Response<Map<String, Object>> fromBill(@PathVariable String billUid, @RequestBody Map<String, Object> body) {
+        if (com.midland.bar.Config.Security.StaffSession.active())
+            return new Response<>("Cashier ndiye anaweka asante");
+        String branch = LoggerUser.getBranchUIDOrMain();
+        var bill = salesOpenedRepository.findById(billUid).filter(b -> branch.equals(b.getBranchUid())).orElse(null);
+        if (bill == null)
+            return new Response<>("Bill haipatikani");
+        if (bill.getStaffUid() == null)
+            return new Response<>("Bill hii haina mhudumu wa kumpa asante");
+        int amount;
+        try {
+            amount = Integer.parseInt(String.valueOf(body == null ? "" : body.get("amount")).replaceAll("[^0-9]", ""));
+        } catch (NumberFormatException e) {
+            return new Response<>("Weka kiasi cha asante");
+        }
+        if (amount < 100 || amount > 500_000)
+            return new Response<>("Kiasi cha asante si sahihi");
+        String method = body.get("method") == null ? "cash" : String.valueOf(body.get("method"));
+        if (method.length() > 20) method = method.substring(0, 20);
+        LocalDateTime now = LocalDateTime.now();
+        TableCall c = new TableCall();
+        c.setBranchUid(branch);
+        c.setTableUid(BillQrService.BILL_PREFIX + bill.getUid());
+        String where = bill.getTableName() != null ? bill.getTableName() : "Bill " + bill.getSalesCode();
+        c.setTableName(where.length() > 40 ? where.substring(0, 40) : where);
+        c.setKind(TableCall.ASANTE);
+        c.setPayMethod(method);
+        c.setPayAmount(amount);
+        c.setStaffUid(bill.getStaffUid());
+        c.setStaffName(bill.getStaffName());
+        c.setBillUid(bill.getUid());
+        c.setBillCode(bill.getSalesCode());
+        c.setNote("Asante kwa " + (bill.getStaffName() == null ? "mhudumu" : bill.getStaffName())
+                + " · Bill " + bill.getSalesCode() + " · " + method + " · Tsh " + amount + " (kwenye malipo ya bill)");
+        c.setCalledAt(now);
+        c.setOutcome("CONFIRMED");
+        c.setDoneAt(now);
+        c.setDoneBy(LoggerUser.getEmail());
+        callRepository.save(c);
+        pushService.thank(branch, bill.getStaffUid(), bill.getUid(), "a" + c.getUid(),
+                "Umepokea asante Tsh " + String.format("%,d", amount) + " kutoka bill " + bill.getSalesCode());
+        return new Response<>(Map.of("uid", c.getUid(), "amount", amount, "staffName", String.valueOf(bill.getStaffName())));
+    }
 
     /** Per waiter: today, this month, still owed; and the latest thank-yous. */
     @PreAuthorize("@authChecker.hasPermissionOrRoot('PAY_STAFF')")
