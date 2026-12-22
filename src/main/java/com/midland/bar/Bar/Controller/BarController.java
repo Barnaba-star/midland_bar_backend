@@ -27,6 +27,8 @@ import java.util.List;
 @RequestMapping("/bar")
 @RequiredArgsConstructor
 public class BarController {
+
+    private final com.midland.bar.Bar.Service.WorkShiftService workShiftService;
     private final BarService barService;
     private final com.midland.bar.Bar.StoreLocation.StoreLocationService storeLocationService;
     private final com.midland.bar.Bar.Service.DebtService debtServiceForNotes;
@@ -34,7 +36,6 @@ public class BarController {
     private final StockService stockService;
     private final com.midland.bar.Bar.Service.InsightService insightService;
     private final com.midland.bar.Bar.Service.CashUpService cashUpService;
-    private final com.midland.bar.Bar.Service.WorkShiftService workShiftService;
     private final com.midland.bar.Bar.Service.StockTakeService stockTakeService;
     private final BillCodeService billCodeService;
     private final BillPaymentService billPaymentService;

@@ -38,7 +38,6 @@ import java.util.Set;
 public class StaffSellService {
 
     /** Selling and paying out need the login's shift open. */
-    private final WorkShiftService workShiftService;
     private final com.midland.bar.Bar.Area.AreaService areaService;
     private final BarStaffRepository barStaffRepository;
     private final SalesOpenedRepository salesOpenedRepository;
@@ -99,7 +98,6 @@ public class StaffSellService {
             if (existing.isPresent())
                 return new Response<>((SalesOpened) org.hibernate.Hibernate.unproxy(existing.get()));
         }
-        workShiftService.requireOpen();
         Optional<BarStaff> staff = byCode(dto.getStaffCode());
         if (staff.isEmpty())
             return new Response<>("No staff member has that code");
@@ -202,7 +200,7 @@ public class StaffSellService {
             openBills.add(line);
         }
 
-        LocalDateTime since = workShiftService.branchShiftStart(branchUID).orElse(LocalDate.now().atStartOfDay());
+        LocalDateTime since = WorkShiftService.staffDayStart();
         Map<String, long[]> paidByMethod = new LinkedHashMap<>();
         long paidTotal = 0;
         for (Object[] r : billPaymentRepository.paidByStaffSince(branchUID, staff.get().getUid(), since)) {
@@ -254,8 +252,6 @@ public class StaffSellService {
     /** The staff member is ready to hand over: their unpaid bills are marked for the cashier. */
     public Response<Integer> sendHandover(String code) {
         com.midland.bar.Config.Security.StaffSession.requireOwnCode(code);
-        // No handover while the shift is closed (owner, 2026-11-14): it lands on the next one.
-        workShiftService.requireOpen();
         Optional<BarStaff> staff = byCode(code);
         if (staff.isEmpty())
             return new Response<>("No staff member has that code");
@@ -302,7 +298,6 @@ public class StaffSellService {
     public Response<Map<String, Object>> receiveHandover(com.midland.bar.Bar.Dto.HandoverReceiveDTO dto) {
         if (com.midland.bar.Config.Security.StaffSession.active())
             throw new com.midland.bar.Utils.Exceptions.BusinessException("Only the cashier can receive a handover");
-        workShiftService.requireOpen();
         Optional<BarStaff> staff = byCode(dto.getStaffCode());
         if (staff.isEmpty())
             return new Response<>("No staff member has that code");
@@ -430,7 +425,6 @@ public class StaffSellService {
     /** Hand the staff member's written orders to the supervisor - on switching staff, or Send. */
     public Response<Integer> sendOrders(String staffCode) {
         com.midland.bar.Config.Security.StaffSession.requireOwnCode(staffCode);
-        workShiftService.requireOpen();
         Optional<BarStaff> staff = byCode(staffCode);
         if (staff.isEmpty())
             return new Response<>("No staff member has that code");

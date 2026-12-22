@@ -30,7 +30,6 @@ public class BillPaymentService {
     private final com.midland.bar.Utils.MoneyLock moneyLock;
 
     /** Selling and paying out need the login's shift open. */
-    private final WorkShiftService workShiftService;
     /** The ways a bill can be paid. Stored lower-case, as the till has always sent them. */
     public static final Set<String> METHODS = Set.of("cash", "mpesa", "tigopesa", "airtelmoney", "halopesa", "bank");
 
@@ -67,7 +66,6 @@ public class BillPaymentService {
             return salesOpenedRepository.findById(dto.getSalesOpenedUID())
                     .map(b -> new Response<>((SalesOpened) org.hibernate.Hibernate.unproxy(b)))
                     .orElseGet(() -> new Response<>("Open Sale Not Found"));
-        workShiftService.requireOpen();
         String branchUID = Optional.ofNullable(LoggerUser.getBranchUID()).orElse("MAIN_OFFICE");
         SalesOpened bill = salesOpenedRepository.findForUpdate(dto.getSalesOpenedUID(), branchUID).orElse(null);
         if (bill == null)

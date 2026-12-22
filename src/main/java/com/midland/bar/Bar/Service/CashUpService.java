@@ -2,7 +2,6 @@ package com.midland.bar.Bar.Service;
 
 import com.midland.bar.Bar.Dto.CashUpDTO;
 import com.midland.bar.Bar.Model.CashUp;
-import com.midland.bar.Bar.Model.WorkShift;
 import com.midland.bar.Bar.Model.CashUpLine;
 import com.midland.bar.Bar.Repository.BillPaymentRepository;
 import com.midland.bar.Bar.Repository.IncomeExpensesDescriptionRepository;
@@ -27,9 +26,9 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Cashing up a closed shift. What a cashier should have in hand is the
- * payments they took themselves (BillPayment.receivedBy) between opening and
- * closing that shift (see WorkShiftService). Payouts they recorded in the system
+ * The cash-up. What a cashier should have in hand is the payments they took
+ * themselves (BillPayment.receivedBy) since their last cash-up (shifts were
+ * removed 2026-12-22, see windowStart). Payouts they recorded in the system
  * in that time (a pot's Pay, staff commission, stock purchase) come off the
  * expected of the method each went by - read from those records, never typed at the cash-up. They
  * count it per method; the cash-up keeps both and the difference, as submitted.
@@ -45,7 +44,6 @@ public class CashUpService {
     private final CashUpLineRepository lineRepository;
     private final BillPaymentRepository billPaymentRepository;
     private final IncomeExpensesDescriptionRepository payoutRepository;
-    private final WorkShiftService workShiftService;
     private final com.midland.bar.Bar.Repository.StaffLossRepository staffLossRepository;
     private final com.midland.bar.Bar.Repository.DebtEntryRepository debtEntryRepository;
     private final com.midland.bar.Bar.Repository.DebtCustomerRepository debtCustomerRepository;
@@ -58,11 +56,10 @@ public class CashUpService {
     public Response<Map<String, Object>> preview() {
         String branchUID = LoggerUser.getBranchUID();
         String email = LoggerUser.getEmail();
-        Optional<WorkShift> closed = workShiftService.awaitingCashUp(branchUID, email);
-        if (closed.isEmpty())
-            return new Response<>("Close your shift before the cash-up");
-        LocalDateTime from = closed.get().getOpenedAt();
-        LocalDateTime to = closed.get().getClosedAt();
+        if (branchUID == null || email == null)
+            return new Response<>("Sign in again to do the cash-up");
+        LocalDateTime from = windowStart(branchUID, email);
+        LocalDateTime to = com.midland.bar.Utils.Offline.OfflineContext.now();
         Shift shift = shift(branchUID, email, from, to);
 
         List<Map<String, Object>> lines = new ArrayList<>();
@@ -99,7 +96,7 @@ public class CashUpService {
         String branchUID = LoggerUser.getBranchUID();
         String email = LoggerUser.getEmail();
         if (branchUID == null || email == null)
-            return new Response<>("Sign in again to close your shift");
+            return new Response<>("Sign in again to do the cash-up");
 
         Map<String, Long> counted = new LinkedHashMap<>();
         if (dto != null && dto.getCounts() != null) {
@@ -112,11 +109,10 @@ public class CashUpService {
             }
         }
 
-        Optional<WorkShift> closed = workShiftService.awaitingCashUp(branchUID, email);
-        if (closed.isEmpty())
-            return new Response<>("Close your shift before the cash-up");
-        LocalDateTime from = closed.get().getOpenedAt();
-        LocalDateTime to = closed.get().getClosedAt();
+        if (branchUID == null || email == null)
+            return new Response<>("Sign in again to do the cash-up");
+        LocalDateTime from = windowStart(branchUID, email);
+        LocalDateTime to = com.midland.bar.Utils.Offline.OfflineContext.now();
         Shift shift = shift(branchUID, email, from, to);
 
         for (String method : shift.methods()) {
@@ -128,7 +124,6 @@ public class CashUpService {
         CashUp cashUp = new CashUp();
         cashUp.setCashierEmail(email);
         cashUp.setCashierName(nameOf(LoggerUser.getUser()));
-        cashUp.setShiftUid(closed.get().getUid());
         cashUp.setPeriodFrom(from);
         cashUp.setPeriodTo(to);
         String note = dto == null || dto.getNote() == null ? null : dto.getNote().trim();
@@ -165,11 +160,23 @@ public class CashUpService {
             line.setCashUp(saved);
             lineRepository.save(line);
         }
-        workShiftService.markCashedUp(closed.get(), saved);
         // Short by more than the branch allows: the owner hears of it.
         ownerAlertService.cashUpShort(branchUID, saved.getCashierName() != null ? saved.getCashierName() : saved.getCashierEmail(),
                 saved.getVariance() == null ? 0 : saved.getVariance());
         return new Response<>(saved);
+    }
+
+    /**
+     * Shifts are gone (2026-12-22): a cash-up counts from this login's last
+     * cash-up, never further back than two days, or from the bar's night when
+     * there was none.
+     */
+    private LocalDateTime windowStart(String branchUID, String email) {
+        LocalDateTime floor = LocalDateTime.now().minusDays(2);
+        LocalDateTime last = cashUpRepository.lastClosedAt(branchUID, email).orElse(null);
+        if (last == null)
+            return WorkShiftService.staffDayStart();
+        return last.isBefore(floor) ? floor : last;
     }
 
     /** Cash-ups closed in a Reports period: all of them for managers, a cashier's own otherwise. */

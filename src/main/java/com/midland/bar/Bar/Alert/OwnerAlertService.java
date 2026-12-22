@@ -46,12 +46,12 @@ public class OwnerAlertService {
         return systemSettingRepository.findByBranchUid(branchUid).orElseGet(SystemSetting::new);
     }
 
-    /** Items taken off bills by one login in their open shift reached the threshold (said once, at the threshold). */
+    /** Items taken off bills by one login tonight reached the threshold (said once, at the threshold). */
     public void voidsReached(String branchUid, String who, int count) {
         if (count != rules(branchUid).alertVoidsOrDefault())
             return;
         send(branchUid, "ALERTS.VOIDS_TITLE", "ALERTS.VOIDS_MESSAGE", Map.of("who", who, "n", count), "/pos/barReports",
-                String.format("%s ameondoa vitu %d kwenye bili katika zamu moja. Angalia Ripoti > Kufunga Zamu.", who, count));
+                String.format("%s ameondoa vitu %d kwenye bili leo. Angalia Ripoti > Cash-up.", who, count));
     }
 
     /** A cash-up came in short by more than the threshold. */
@@ -60,11 +60,6 @@ public class OwnerAlertService {
             return;
         send(branchUid, "ALERTS.SHORT_TITLE", "ALERTS.SHORT_MESSAGE", Map.of("who", who, "amount", tzs(-variance)), "/pos/barReports",
                 String.format("Cash-up ya %s ina upungufu wa Tsh %s.", who, tzs(-variance)));
-    }
-
-    public void shiftOpenLong(String branchUid, String who, long hours) {
-        send(branchUid, "ALERTS.LONG_TITLE", "ALERTS.LONG_MESSAGE", Map.of("who", who, "h", hours), "/pos/barReports",
-                String.format("Zamu ya %s iko wazi kwa saa %d bila kufungwa.", who, hours));
     }
 
     /** A staff member reached a Jack Point - waiting for the owner to approve the reward. */
@@ -125,12 +120,6 @@ public class OwnerAlertService {
         d.put("lowStock", jdbc.queryForObject("SELECT COUNT(*) FROM bar_services WHERE branch_uid = :b AND is_active = true AND track_stock = true " +
                 "AND COALESCE(kind,'') <> 'STOCK_ITEM' AND COALESCE(stock_quantity,0) <= 5 * GREATEST(COALESCE(units_per_pack,1),1)", p, Long.class));
         return d;
-    }
-
-    /** Shifts open in the branch right now. */
-    public long openShifts(String branchUid) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM work_shifts WHERE branch_uid = :b AND is_active = true AND status = 'OPEN'",
-                new MapSqlParameterSource("b", branchUid), Long.class);
     }
 
     /**

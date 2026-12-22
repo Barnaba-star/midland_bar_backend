@@ -37,14 +37,12 @@ public class RefundService {
     private final BarSalesRepository barSalesRepository;
     private final BillPaymentRepository billPaymentRepository;
     private final DebtEntryRepository debtEntryRepository;
-    private final WorkShiftService workShiftService;
     private final BarService barService;
     private final AuthChecker authChecker;
 
     @Transactional
     public Response<BillRefund> request(RefundRequestDTO dto) {
         moneyLock.hold(com.midland.bar.Config.Security.LoggerUser.getBranchUIDOrMain()); // before any row lock - see MoneyLock
-        workShiftService.requireOpen();
         String branchUID = LoggerUser.getBranchUIDOrMain();
         SalesOpened bill = dto == null || dto.getSalesOpenedUID() == null ? null
                 : salesOpenedRepository.findForUpdate(dto.getSalesOpenedUID(), branchUID).orElse(null);

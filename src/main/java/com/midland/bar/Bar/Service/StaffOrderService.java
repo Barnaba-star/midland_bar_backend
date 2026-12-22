@@ -48,7 +48,6 @@ public class StaffOrderService {
     private final com.midland.bar.Bar.Area.AreaService areaService;
 
     /** Selling and paying out need the login's shift open. */
-    private final WorkShiftService workShiftService;
     private final StaffOrderRepository staffOrderRepository;
     private final SalesOpenedRepository salesOpenedRepository;
     private final BarServiceRepository barServiceRepository;
@@ -63,7 +62,6 @@ public class StaffOrderService {
     /** Write an item onto the bill's waiting order (one is started if there is none). */
     @Transactional
     public Response<StaffOrder> addItem(StaffOrderItemDTO dto) {
-        workShiftService.requireOpen();
         String branchUID = branch();
         SalesOpened bill = salesOpenedRepository.findById(dto.getSalesOpenedUID())
                 .filter(b -> branchUID.equals(b.getBranchUid()))
@@ -147,7 +145,6 @@ public class StaffOrderService {
      */
     @Transactional
     public Response<List<StaffOrder>> exchange(com.midland.bar.Bar.Dto.StaffExchangeDTO dto) {
-        workShiftService.requireOpen();
         String branchUID = branch();
         com.midland.bar.Bar.Model.BarSales sold = barSalesRepository.findById(dto.getBarSalesUID())
                 .filter(l -> branchUID.equals(l.getBranchUid()))
@@ -557,7 +554,6 @@ public class StaffOrderService {
         Optional<String> done = offlineOps.alreadyApplied();
         if (done.isPresent())
             return staffOrderRepository.findById(done.get()).map(Response::new).orElseGet(() -> new Response<>("Order Not Found"));
-        workShiftService.requireOpen();
         String branchUID = branch();
         SalesOpened bill = dto == null || dto.getSalesOpenedUID() == null ? null
                 : salesOpenedRepository.findById(dto.getSalesOpenedUID()).filter(b -> branchUID.equals(b.getBranchUid())).orElse(null);

@@ -50,11 +50,9 @@ public class BarService {
     private final com.midland.bar.Utils.MoneyLock moneyLock;
 
     /** Selling and paying out need the login's shift open. */
-    private final WorkShiftService workShiftService;
     private final PriceRuleService priceRuleService;
     private final com.midland.bar.Bar.Area.AreaService areaService;
     private final com.midland.bar.Bar.Alert.OwnerAlertService ownerAlertService;
-    private final com.midland.bar.Bar.Repository.WorkShiftRepository workShiftRepository;
     private final com.midland.bar.Bar.Repository.BillDiscountRepository billDiscountRepository;
     private final com.midland.bar.Setting.Repository.SystemSettingRepository systemSettingRepository;
     private final com.midland.bar.Setting.Repository.BranchRepository mfumoBranchRepository;
@@ -819,7 +817,6 @@ public class BarService {
     @Transactional
     public ResponseList<BarSales> saveBarSales(BarSalesDTO barSalesDTO) {
         moneyLock.hold(com.midland.bar.Config.Security.LoggerUser.getBranchUIDOrMain()); // before any row lock - see MoneyLock
-        workShiftService.requireOpen();
         log.info("{} is saving bar sales"+ LoggerUser.getEmail());
         if (barSalesDTO == null) {
             return new ResponseList<>("Weka Taarifa za Mauzo");
@@ -1039,7 +1036,6 @@ public class BarService {
             return salesOpenedRepository.findById(dto.getSalesOpenedUID())
                     .map(b -> new Response<>((SalesOpened) org.hibernate.Hibernate.unproxy(b)))
                     .orElseGet(() -> new Response<>("Open Sale Not Found"));
-        workShiftService.requireOpen();
         Response<SalesOpened> result = addItemsToBill(dto);
         if (result.getData() != null)
             offlineOps.claim("ADD_ITEMS", dto.getSalesOpenedUID());
@@ -1453,7 +1449,6 @@ public class BarService {
             return salesOpenedRepository.findById(done.get())
                     .map(b -> new Response<>((SalesOpened) org.hibernate.Hibernate.unproxy(b)))
                     .orElseGet(() -> new Response<>("Open Sale Not Found"));
-        workShiftService.requireOpen();
         return takeOffBillLine(dto, false);
     }
 
@@ -1570,11 +1565,10 @@ public class BarService {
         record.setVoidedByName(CashUpService.nameOf(LoggerUser.getUser()));
         record.setVoidedAt(com.midland.bar.Utils.Offline.OfflineContext.now());
         billLineVoidRepository.save(record);
-        // Many items taken off in one shift: the owner hears of it.
+        // Many items taken off in one night: the owner hears of it.
         if (!refund) {
-            workShiftRepository.findUnfinished(branchUID, LoggerUser.getEmail()).stream().findFirst().ifPresent(shift ->
-                    ownerAlertService.voidsReached(branchUID, record.getVoidedByName() != null ? record.getVoidedByName() : record.getVoidedBy(),
-                            (int) billLineVoidRepository.countBySince(branchUID, LoggerUser.getEmail(), shift.getOpenedAt())));
+            ownerAlertService.voidsReached(branchUID, record.getVoidedByName() != null ? record.getVoidedByName() : record.getVoidedBy(),
+                    (int) billLineVoidRepository.countBySince(branchUID, LoggerUser.getEmail(), WorkShiftService.staffDayStart()));
         }
 
         if (whole) {
@@ -1612,7 +1606,6 @@ public class BarService {
         moneyLock.hold(com.midland.bar.Config.Security.LoggerUser.getBranchUIDOrMain()); // before any row lock - see MoneyLock
         if (com.midland.bar.Config.Security.StaffSession.active())
             throw new BusinessException("Only the cashier can give a discount");
-        workShiftService.requireOpen();
         String branchUID = LoggerUser.getBranchUIDOrMain();
         SalesOpened bill = salesOpenedRepository.findForUpdate(billUid, branchUID).orElse(null);
         if (bill == null || !"PENDING".equals(bill.getPaymentStatus()))
@@ -1784,7 +1777,6 @@ public class BarService {
         Optional<String> done = offlineOps.alreadyApplied();
         if (done.isPresent())
             return staffLossRepository.findById(done.get()).map(Response::new).orElseGet(() -> new Response<>("Shortage not found"));
-        workShiftService.requireOpen();
         String branchUID = LoggerUser.getBranchUID();
         if (dto == null || dto.getStaffCode() == null || dto.getStaffCode().isBlank())
             return new Response<>("Choose the staff member");
@@ -1899,7 +1891,6 @@ public class BarService {
         Optional<BarSales> line = barSalesRepository.findSalesByUID(barSalesUID, LoggerUser.getBranchUID());
         if (line.isEmpty())
             return new Response<>("Sales Not Found");
-        workShiftService.requireOpen();
         RemoveBillLineDTO dto = new RemoveBillLineDTO();
         dto.setBarSalesUID(barSalesUID);
         dto.setReason("Deleted");
@@ -1952,7 +1943,6 @@ public class BarService {
     }
 
     public Response<SalesOpened> saveOpenSale(SaleOpenedDTO saleOpenedDTO) {
-        workShiftService.requireOpen();
         log.info(LoggerUser.getEmail() + " is Opening Sale");
         if (saleOpenedDTO == null) {
             return new Response<>("Provide Data For Opening new sale");
@@ -2743,7 +2733,6 @@ public class BarService {
         if (!com.midland.bar.Bar.Approval.SpendApproval.mayPayDirectly())
             return new Response<>("NEEDS_CEO_APPROVAL: Tuma ombi - CEO ataidhinisha kwanza");
         moneyLock.hold(com.midland.bar.Config.Security.LoggerUser.getBranchUIDOrMain()); // before any row lock - see MoneyLock
-        workShiftService.requireOpenForPayout();
 
         log.info(LoggerUser.getEmail() + " is Saving Spend");
 
@@ -3810,7 +3799,6 @@ public class BarService {
     @Transactional
     public Response<StaffCommissions> payStaffCommission(StaffCommissionDTO staffCommissionDTO){
         moneyLock.hold(com.midland.bar.Config.Security.LoggerUser.getBranchUIDOrMain()); // before any row lock - see MoneyLock
-        workShiftService.requireOpenForPayout();
         log.info(LoggerUser.getEmail() + "Is Paying Staff Commission");
         if(staffCommissionDTO == null)
             return new Response<>("Weka Details za Malipo");
@@ -4549,7 +4537,6 @@ public class BarService {
         if (!com.midland.bar.Bar.Approval.SpendApproval.mayPayDirectly())
             return new Response<>("NEEDS_CEO_APPROVAL: Tuma ombi - CEO ataidhinisha kwanza");
         moneyLock.hold(com.midland.bar.Config.Security.LoggerUser.getBranchUIDOrMain()); // before any row lock - see MoneyLock
-        workShiftService.requireOpenForPayout();
 
         log.info(LoggerUser.getEmail() + " Is Paying Stock and Purchase");
 

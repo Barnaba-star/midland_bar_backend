@@ -61,7 +61,6 @@ public class DebtService {
 
     private final DebtCustomerRepository customerRepository;
     private final DebtEntryRepository entryRepository;
-    private final WorkShiftService workShiftService;
     private final SmsService smsService;
     private final UserRepository userRepository;
     private final BranchRepository branchRepository;
@@ -369,7 +368,6 @@ public class DebtService {
     public Response<Map<String, Object>> pay(DebtPaymentDTO dto) {
         if (!ENABLED)
             return new Response<>(OFF_MESSAGE);
-        workShiftService.requireOpen();
         String branchUID = LoggerUser.getBranchUIDOrMain();
         DebtCustomer customer = dto.getCustomerUid() == null ? null
                 : customerRepository.findForUpdate(dto.getCustomerUid(), branchUID).orElse(null);

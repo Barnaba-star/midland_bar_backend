@@ -8,7 +8,6 @@ import com.midland.bar.Bar.Repository.StockReceiptRepository;
 import com.midland.bar.Bar.Service.BillPaymentService;
 import com.midland.bar.Bar.Service.CashUpService;
 import com.midland.bar.Bar.Service.StockService;
-import com.midland.bar.Bar.Service.WorkShiftService;
 import com.midland.bar.Config.Security.LoggerUser;
 import com.midland.bar.Notification.Sms.Service.SmsService;
 import com.midland.bar.Utils.Exceptions.BusinessException;
@@ -41,7 +40,6 @@ public class SupplierService {
     private final BarServiceRepository barServiceRepository;
     private final StockReceiptRepository stockReceiptRepository;
     private final StockService stockService;
-    private final WorkShiftService workShiftService;
     private final ManunuziService manunuziService;
     private final SupplierDeliveryItemRepository deliveryItemRepository;
 
@@ -95,8 +93,8 @@ public class SupplierService {
     }
 
     /**
-     * Paying a supplier. Out of the drawer (fromDrawer) needs the payer's shift
-     * open, as any payout, and comes off their cash-up by its method.
+     * Paying a supplier. Out of the drawer (fromDrawer) comes off the payer's
+     * cash-up by its method, as any payout.
      */
     @Transactional
     public Response<Map<String, Object>> pay(Map<String, Object> body) {
@@ -117,8 +115,6 @@ public class SupplierService {
         if (!BillPaymentService.METHODS.contains(method))
             return new Response<>("Unknown payment method: " + method);
         boolean fromDrawer = !"false".equalsIgnoreCase(String.valueOf(body.get("fromDrawer")));
-        if (fromDrawer)
-            workShiftService.requireOpenForPayout();
         // Oldest deliveries first. Their Manunuzi was used when they arrived;
         // older ones (from before that) take it now, as they always did.
         String payer = fromDrawer ? LoggerUser.getEmail() : null;

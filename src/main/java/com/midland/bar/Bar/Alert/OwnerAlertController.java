@@ -46,7 +46,6 @@ public class OwnerAlertController {
             row.put("current", b.getUid().equals(LoggerUser.getBranchUID()));
             row.put("today", alerts.digestOf(b.getUid(), today));
             row.put("yesterday", alerts.digestOf(b.getUid(), today.minusDays(1)));
-            row.put("openShifts", alerts.openShifts(b.getUid()));
             out.add(row);
         }
         return new ResponseList<>(out);
