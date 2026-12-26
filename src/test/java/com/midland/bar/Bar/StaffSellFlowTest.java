@@ -478,6 +478,26 @@ class StaffSellFlowTest {
                 .orElseThrow(() -> new AssertionError("no Maiko Test row in " + rows));
     }
 
+    /** Ondoka takes the empty bills away and leaves the ones with something on them. */
+    @Test
+    void leavingDropsOnlyEmptyBills() {
+        BarStaff staff = newStaff(CODE);
+        SalesOpened empty = open(CODE);
+        SalesOpened used = open(CODE);
+        SaleItemsDTO sale = new SaleItemsDTO();
+        sale.setSalesOpenedUID(used.getUid());
+        SaleItemsDTO.Item item = new SaleItemsDTO.Item();
+        item.setBarServiceUID(MSHIKAKI);
+        item.setQuantity(1);
+        sale.setItems(List.of(item));
+        assertNotNull(barService.addSaleItems(sale).getData());
+
+        assertEquals(1, staffSellService.leave(CODE).getData());
+        assertEquals("CANCELLED", empty.getPaymentStatus());
+        assertEquals("PENDING", used.getPaymentStatus());
+        assertEquals(0, staffSellService.leave(CODE).getData());
+    }
+
     /** Bills open only on zamu (owner, 2026-12-07). */
     private com.midland.bar.Utils.Responses.Response<com.midland.bar.Bar.Model.SalesOpened> openOnDuty(com.midland.bar.Bar.Dto.StaffBillDTO b) {
         if (b != null && b.getStaffCode() != null)

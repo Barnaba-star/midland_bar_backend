@@ -296,6 +296,13 @@ public class BarController {
         return staffSellService.setDuty(staffCode, body != null && Boolean.TRUE.equals(body.get("on")));
     }
 
+    /** Staff Sell: Ondoka - the staff member's empty bills go with them (owner, 2026-12-26). */
+    @PreAuthorize("@authChecker.hasPermissionOrRoot('SAVE_SALES')")
+    @PostMapping("/staffSell/{staffCode}/leave")
+    public Response<Integer> staffSellLeave(@PathVariable String staffCode){
+        return staffSellService.leave(staffCode);
+    }
+
     /** Staff Sell: {instagram, tiktok, facebook} - followed by customers from a bill's QR (owner, 2026-12-07). */
     @PreAuthorize("@authChecker.hasPermissionOrRoot('VIEW_SALES')")
     @PostMapping("/staffSell/{staffCode}/social")

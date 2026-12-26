@@ -394,6 +394,19 @@ public class StaffSellService {
     }
 
     /**
+     * Ondoka: whoever leaves takes their empty bills with them (owner, 2026-12-26).
+     * Bills with items, or an order still waiting, stay as they are.
+     */
+    @org.springframework.transaction.annotation.Transactional
+    public Response<Integer> leave(String code) {
+        com.midland.bar.Config.Security.StaffSession.requireOwnCode(code);
+        Optional<BarStaff> staff = byCode(code);
+        if (staff.isEmpty())
+            return new Response<>("No staff member has that code");
+        return new Response<>(dropEmptyBills(staff.get().getUid()));
+    }
+
+    /**
      * Cancels the staff member's open bills that have nothing on them - no line,
      * no amount, no order waiting to go on - the way "Futa" does one by one.
      * No sale or money goes with them. Their codes are free again.
@@ -412,7 +425,7 @@ public class StaffSellService {
             b.delete();
         });
         salesOpenedRepository.saveAll(empty);
-        log.info("{} cancelled {} empty bill(s) of staff {} at handover", LoggerUser.getEmail(), empty.size(), staffUid);
+        log.info("{} cancelled {} empty bill(s) of staff {}", LoggerUser.getEmail(), empty.size(), staffUid);
         return empty.size();
     }
 
