@@ -109,7 +109,9 @@ public class JichoService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("devices", devices.findByBranchUidAndActiveTrueOrderByCreatedAtAsc(b).stream().map(this::deviceView).toList());
         List<JichoCamera> cams = cameras.findByBranchUidAndActiveTrueOrderByCreatedAtAsc(b);
-        out.put("cameras", cams.stream().map(this::cameraView).toList());
+        Set<String> agreed = consents.findByBranchUid(b).stream().filter(x -> Boolean.TRUE.equals(x.getAgreed()))
+                .map(StaffFaceConsent::getStaffUid).collect(java.util.stream.Collectors.toSet());
+        out.put("cameras", cams.stream().map(c -> named(cameraView(c), agreed)).toList());
         long cases = events.countByBranchUidAndSuspiciousTrueAndCreatedAtAfter(b, LocalDate.now().atStartOfDay());
         Map<String, Object> today = new LinkedHashMap<>();
         today.put("cases", cases);
@@ -121,6 +123,18 @@ public class JichoService {
         out.put("canVideo", sees);
         out.put("videos", sees ? clips.list(b) : List.of());
         return out;
+    }
+
+    /** Whoever took back their agreement has no name on a picture taken before that either. */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> named(Map<String, Object> camera, Set<String> agreed) {
+        for (Map<String, Object> p : (List<Map<String, Object>>) camera.get("people")) {
+            if (p.get("staffUid") != null && !agreed.contains(p.get("staffUid").toString())) {
+                p.put("staffUid", null);
+                p.put("how", null);
+            }
+        }
+        return camera;
     }
 
     /** The most customers one camera saw together today, and when. Null = nothing counted yet. */
