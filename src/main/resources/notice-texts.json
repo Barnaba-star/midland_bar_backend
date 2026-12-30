@@ -1,0 +1,18 @@
+{
+  "sw": {
+    "JICHO_NIGHT_TITLE": "Mtu ameonekana bar imefungwa",
+    "JICHO_NIGHT_MESSAGE": "{{zone}}: mtu ameonekana saa {{time}}. Angalia Jicho.",
+    "JICHO_OFFLINE_TITLE": "Jicho imezimika",
+    "JICHO_OFFLINE_MESSAGE": "Jicho ({{name}}) haijaonekana tangu saa {{time}}.",
+    "NEW_SALE_TITLE": "Mauzo Mapya",
+    "NEW_SALE_MESSAGE": "Mauzo {{code}} yamekamilika — Tshs {{amount}}."
+  },
+  "en": {
+    "JICHO_NIGHT_TITLE": "Person seen while closed",
+    "JICHO_NIGHT_MESSAGE": "{{zone}}: a person was seen at {{time}}. See Jicho.",
+    "JICHO_OFFLINE_TITLE": "Jicho is off",
+    "JICHO_OFFLINE_MESSAGE": "Jicho ({{name}}) not seen since {{time}}.",
+    "NEW_SALE_TITLE": "New Sale",
+    "NEW_SALE_MESSAGE": "Sale {{code}} was completed — Tshs {{amount}}."
+  }
+}

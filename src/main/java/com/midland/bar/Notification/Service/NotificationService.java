@@ -1,5 +1,6 @@
 package com.midland.bar.Notification.Service;
 
+import com.midland.bar.Notification.Push.NoticePushService;
 import com.midland.bar.Config.Security.LoggerUser;
 import com.midland.bar.Notification.Model.Notification;
 import com.midland.bar.Notification.Repository.NotificationRepository;
@@ -24,6 +25,7 @@ import java.util.Optional;
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
+    private final NoticePushService noticePush;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
     private final jakarta.persistence.EntityManager entityManager;
@@ -60,6 +62,8 @@ public class NotificationService {
 
         // Always a new row: persist, not save - save() would read it first (the uid is set up front).
         entityManager.persist(notification);
+        // The same words on their phones, locked or not.
+        noticePush.tell(java.util.List.of(userUID), titleKey, messageKey, notification.getParamsJson(), route);
     }
 
     /**

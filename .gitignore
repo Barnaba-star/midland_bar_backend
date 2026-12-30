@@ -40,3 +40,6 @@ local-env.sh
 local-test-accounts.md
 push-local-db.sh
 db-backups/
+
+# The Firebase key never goes into git.
+firebase-service-account*.json
