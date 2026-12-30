@@ -31,7 +31,10 @@ public class HousekeepingService {
             new Object[]{"offline_ops", "applied_at", 30, null},
             new Object[]{"bar_push_tokens", "updated_at", 60, null},
             new Object[]{"bar_quiz_answers", "answered_at", 30, null},
-            new Object[]{"store_location_moves", "moved_at", 400, null}
+            new Object[]{"store_location_moves", "moved_at", 400, null},
+            // Jicho counts people every 5 minutes; cases (module ulinzi) stay with their pictures.
+            new Object[]{"bar_jicho_events", "created_at", 60, "module = 'watu'"},
+            new Object[]{"bar_jicho_pair_codes", "expires_at", 1, null}
     );
 
     private final JdbcTemplate jdbc;
