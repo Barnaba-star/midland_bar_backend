@@ -29,6 +29,8 @@ public class JichoDevice extends SupperEntity {
     @Column(name = "last_seen_at") private LocalDateTime lastSeenAt;
     /** The cameras as Jicho last reported them (json). */
     @Column(name = "status_json", columnDefinition = "text") private String statusJson;
+    /** The full menu of huduma this Jicho can do, as it sent on pairing (json). The page shows these as ticks. */
+    @Column(name = "huduma_json", columnDefinition = "text") private String hudumaJson;
     /** "Jicho imezimika" already told for this silence. */
     @Column(name = "offline_told") private Boolean offlineTold = false;
 }

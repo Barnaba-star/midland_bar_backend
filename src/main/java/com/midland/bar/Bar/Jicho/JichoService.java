@@ -119,6 +119,7 @@ public class JichoService {
         out.put("today", today);
         out.put("cases", events.findTop100ByBranchUidAndSuspiciousTrueOrderByCreatedAtDesc(b).stream().limit(30).map(this::eventView).toList());
         out.put("staff", staffList(b));
+        out.put("huduma", hudumaMenu(b));
         boolean sees = is(VIDEO_BOSSES);
         out.put("canVideo", sees);
         out.put("videos", sees ? clips.list(b) : List.of());
@@ -191,19 +192,38 @@ public class JichoService {
         return cameraView(cameras.save(c));
     }
 
-    /** Only the modules BaronixTZ knows. */
+    /** Every huduma Jicho offers (the tick list); add one in Jicho/huduma.py and here, and the page shows it. */
+    private static final Set<String> HUDUMA = Set.of(
+            "eneo", "watu", "ziara", "getini", "vyumba", "ulinzi", "mtu", "vitendo", "hesabu", "mnyama", "sauti", "video");
+
+    /** The huduma menu this branch's Jicho last reported, for the page to show as ticks. */
+    private List<?> hudumaMenu(String branch) {
+        for (JichoDevice d : devices.findByBranchUidAndActiveTrueOrderByCreatedAtAsc(branch)) {
+            if (d.getHudumaJson() != null && !d.getHudumaJson().isBlank()) {
+                try {
+                    List<?> menu = json.readValue(d.getHudumaJson(), new TypeReference<List<Map<String, Object>>>() { });
+                    if (!menu.isEmpty()) return menu;
+                } catch (Exception ignore) { /* a bad menu is simply not shown */ }
+            }
+        }
+        return List.of();
+    }
+
+    /** Keep only the huduma Jicho knows; a ticked huduma carries its own settings (zones, hours...) as-is. */
     @SuppressWarnings("unchecked")
     private Map<String, Object> cleanModules(Object raw) {
         Map<String, Object> out = new LinkedHashMap<>();
         if (!(raw instanceof Map<?, ?> in)) return out;
         for (Map.Entry<?, ?> e : in.entrySet()) {
             String name = String.valueOf(e.getKey());
+            if (!HUDUMA.contains(name)) continue;
             if (name.equals("video") && e.getValue() instanceof Map<?, ?> v) {
                 out.put(name, Map.of("sound", Boolean.TRUE.equals(v.get("sound")), "cases", Boolean.TRUE.equals(v.get("cases"))));
-                continue;
+            } else if (e.getValue() instanceof Map<?, ?> cfg) {
+                out.put(name, new LinkedHashMap<>((Map<String, Object>) cfg));
+            } else {
+                out.put(name, new LinkedHashMap<>());       // ticked with no settings yet
             }
-            if (!Set.of("watu", "ulinzi").contains(name) || !(e.getValue() instanceof Map<?, ?> cfg)) continue;
-            out.put(name, new LinkedHashMap<>((Map<String, Object>) cfg));
         }
         return out;
     }
@@ -349,6 +369,9 @@ public class JichoService {
         d.setName(cut(str(body.get("machine")), 120));
         d.setOs(cut(str(body.get("os")), 160));
         d.setVersion(cut(str(body.get("version")), 20));
+        if (body.get("huduma") instanceof List<?> menu) {
+            try { d.setHudumaJson(json.writeValueAsString(menu)); } catch (Exception ignore) { /* keep pairing even if the menu is odd */ }
+        }
         String key;
         do {
             key = "jk" + token(36);
@@ -416,6 +439,9 @@ public class JichoService {
         d.setLastSeenAt(LocalDateTime.now());
         d.setOfflineTold(false);
         if (body.get("version") != null) d.setVersion(cut(body.get("version").toString(), 20));
+        if (body.get("huduma") instanceof List<?> menu) {
+            try { d.setHudumaJson(json.writeValueAsString(menu)); } catch (Exception ignore) { /* menu is only for the ticks */ }
+        }
         try {
             d.setStatusJson(json.writeValueAsString(body.get("cameras")));
         } catch (Exception ignored) {
